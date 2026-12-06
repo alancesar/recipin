@@ -10,6 +10,7 @@ An app that saves recipes from the original site's link ("pin" as in bookmarking
 ```bash
 cd backend && uv run recipes          # API on :8000
 cd backend && uv run pytest           # tests
+cd backend && uv run ruff check && uv run ruff format --check && uv run mypy src  # lint, format, types
 cd backend && uv run recipes-refresh  # downloads the saved recipes again (accepts ids)
 cd frontend && npm run dev            # app on :5173
 cd frontend && npm run build && npm run lint
