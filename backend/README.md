@@ -2,7 +2,8 @@
 
 REST API (FastAPI) that imports recipes from a URL with
 [recipe-scrapers](https://github.com/hhursev/recipe-scrapers) and stores them in
-SQLite as JSON documents.
+SQLite: the original page, compressed, and the recipe parsed from it as a JSON
+document.
 
 ## Running
 
@@ -50,9 +51,15 @@ curl localhost:8000/recipes/1
 
 ## Database
 
-Table `recipes(id, source_url UNIQUE, data JSON, created_at, ...)`. The full
-scraper JSON goes in `data`; the groupings shown on screen are derived when
-reading.
+Table `recipes(id, source_url UNIQUE, data JSON, html BLOB, created_at, ...)`.
+
+- `html`: the whole page the recipe came from, gzip-compressed (~60 KB per
+  recipe). It is the source of truth: the whole page is kept, not only the
+  JSON-LD, because some sites (Panelinha) split the ingredients into groups only
+  in the HTML. Recipes saved before this column existed have it empty until
+  `recipes-refresh --missing-html` runs.
+- `data`: the scraper JSON, a cache of parsing `html` so reads don't parse
+  pages. The groupings shown on screen are derived from it when reading.
 
 The other columns are derived from `data` and normalized for search
 (`DERIVED_COLUMNS` in `db.py`). Every insert/update rewrites them, and in older
@@ -77,12 +84,25 @@ sqlite3 recipes.db "select id, json_extract(data, '$.title') from recipes"
 
 ## Reprocessing saved recipes
 
-After scraper improvements, download the stored recipes again:
+After parser fixes, parse the stored pages again. It needs no network access,
+and it also works for recipes whose page is gone from the site:
 
 ```sh
-uv run recipes-refresh        # all of them
-uv run recipes-refresh 3 7    # only some ids
+uv run recipes-reparse        # all of them
+uv run recipes-reparse 3 7    # only some ids
 ```
+
+When a site changes its page, download it again; the new page replaces the
+stored one:
+
+```sh
+uv run recipes-refresh                 # all of them
+uv run recipes-refresh 3 7             # only some ids
+uv run recipes-refresh --missing-html  # only recipes without a stored page
+```
+
+Both keep a recipe as it is when its page can't be downloaded or parsed, and
+report it (exit code 1).
 
 ## Code layout
 
@@ -97,6 +117,7 @@ uv run recipes-refresh 3 7    # only some ids
 | `types.py` | Types shared by the modules above |
 | `config.py` | Settings from environment variables |
 | `refresh.py` | `recipes-refresh` CLI |
+| `reparse.py` | `recipes-reparse` CLI |
 
 ## Tests and checks
 
@@ -108,3 +129,9 @@ uv run mypy src             # type checking (strict)
 ```
 
 CI runs all four.
+
+`tests/pages/` holds real pages as the app stores them (`<name>.html.gz`), each
+with the recipe it should parse into (`<name>.json`). To add one, copy a
+recipe's `html` column and write its JSON; after an intended parser change,
+rewrite the expected JSON with `RECIPES_UPDATE_PAGES=1 uv run pytest
+tests/test_pages.py` and review the diff.
