@@ -280,14 +280,75 @@ def group_ingredients(soup: BeautifulSoup, names: list[str], ingredients: list[s
     return result
 
 
+# A whole item in Markdown emphasis ("*Recheio*", "**Massa:**", "_Cobertura_").
+_MARKED_HEADING = re.compile(r"^(\*{1,2}|_{1,2})\s*([^*_]+?)\s*:?\s*\1\s*:?$")
+
+
+def _marked_heading(text: str) -> str | None:
+    """The heading of an item that is just an emphasized name, like ``*Recheio*``.
+
+    Ana Maria Braga marks the sections this way inside the flat ingredient and
+    instruction lists, with no schema.org section.
+    """
+    match = _MARKED_HEADING.match(text.strip())
+    return _clean_heading(match.group(2)) if match else None
+
+
+def _split_marked(items: list[str]) -> list[tuple[str | None, list[str]]]:
+    """Splits a flat list at the emphasized headings, dropping empty parts."""
+    parts: list[tuple[str | None, list[str]]] = [(None, [])]
+    for item in items:
+        heading = _marked_heading(item)
+        if heading:
+            parts.append((heading, []))
+        else:
+            parts[-1][1].append(item)
+    return [(name, part) for name, part in parts if part]
+
+
+def marked_sections(steps: list[str]) -> list[dict[str, Any]]:
+    """Instruction sections opened by emphasized headings in the flat list, or ``[]``."""
+    parts = _split_marked(steps)
+    if not any(name for name, _ in parts):
+        return []
+    return [{"name": name, "steps": part} for name, part in parts]
+
+
+def marked_groups(ingredients: list[str]) -> list[dict[str, Any]]:
+    """Ingredient groups opened by emphasized headings in the flat list, or ``[]``."""
+    parts = _split_marked(ingredients)
+    if not any(name for name, _ in parts):
+        return []
+    return [{"purpose": name, "ingredients": part} for name, part in parts]
+
+
+def _without_marked_headings(items: list[str]) -> list[str]:
+    return [i for i in items if not _marked_heading(i)]
+
+
 def add_sections(data: RecipeData, schema: dict[str, Any], soup: BeautifulSoup | None) -> None:
-    """Adds ``instruction_sections`` and per-section ``ingredient_groups`` to ``data``."""
-    sections = schema_sections(schema)
+    """Adds ``instruction_sections`` and per-section ``ingredient_groups`` to ``data``.
+
+    Sections come from schema.org or, failing that, from emphasized headings in
+    the flat lists, which are then removed from those lists.
+    """
+    steps = data.get("instructions_list") or []
+    ingredients = data.get("ingredients") or []
+    sections = schema_sections(schema) or marked_sections(steps)
+    has_groups = sum(1 for g in data.get("ingredient_groups") or [] if g.get("purpose")) >= 2
+    if not has_groups:
+        groups = marked_groups(ingredients)
+        if groups:
+            data["ingredient_groups"] = groups
+            has_groups = True
+    if "instructions_list" in data:
+        data["instructions_list"] = _without_marked_headings(steps)
+    if "ingredients" in data:
+        data["ingredients"] = _without_marked_headings(ingredients)
     if not sections:
         return
     data["instruction_sections"] = sections
 
-    has_groups = sum(1 for g in data.get("ingredient_groups") or [] if g.get("purpose")) >= 2
     if has_groups or soup is None or not data.get("ingredients"):
         return
     names = [s["name"] for s in sections if s["name"]]

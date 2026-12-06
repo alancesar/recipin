@@ -162,6 +162,69 @@ def test_recipe_texts_without_html_entities(client, fetch_returns):
     assert body["instruction_groups"] == [{"name": None, "steps": ["Don't overmix. Bake.", "Let it cool."]}]
 
 
+# --- Ana Maria Braga: emphasized items in the flat lists work as section headings ---
+
+
+def test_marked_heading():
+    assert scraper._marked_heading("*Recheio*") == "Recheio"
+    assert scraper._marked_heading(" **Massa:** ") == "Massa"
+    assert scraper._marked_heading("**Massa**:") == "Massa"
+    assert scraper._marked_heading("_Cobertura_") == "Cobertura"
+    assert scraper._marked_heading("*opcional") is None
+    assert scraper._marked_heading("2 * 3 colheres") is None
+    assert scraper._marked_heading("*Recheio**") is None
+    assert scraper._marked_heading("Misture *bem* a massa.") is None
+
+
+def test_marked_sections():
+    steps = ["Preaqueça o forno.", "*Massa*", "Misture.", "*Montagem*", "Asse."]
+    assert scraper.marked_sections(steps) == [
+        {"name": None, "steps": ["Preaqueça o forno."]},
+        {"name": "Massa", "steps": ["Misture."]},
+        {"name": "Montagem", "steps": ["Asse."]},
+    ]
+    assert scraper.marked_sections(["Misture.", "Asse."]) == []
+
+
+def test_marked_groups_skip_empty_headings():
+    ingredients = ["*Massa*", "1 ovo", "*Vazio*", "*Recheio*", "1 lata de leite condensado"]
+    assert scraper.marked_groups(ingredients) == [
+        {"purpose": "Massa", "ingredients": ["1 ovo"]},
+        {"purpose": "Recheio", "ingredients": ["1 lata de leite condensado"]},
+    ]
+
+
+def test_emphasized_items_open_sections(client, fetch_returns):
+    ld = {
+        "@context": "https://schema.org",
+        "@type": "Recipe",
+        "name": "Torta doce de abóbora",
+        "recipeIngredient": ["*Recheio*", "600 g de abóbora", "4 ovos", "*Massa*", "200 g de farinha"],
+        "recipeInstructions": [
+            step("*Recheio*"),
+            step("Asse a abóbora."),
+            step("*Massa*"),
+            step("Misture os ingredientes."),
+            step("*Montagem*"),
+            step("Forre a fôrma e asse."),
+        ],
+    }
+    fetch_returns(page(ld))
+    url = "https://anamariabraga.globo.com/receita/torta-doce-de-abobora/"
+    body = client.post("/recipes", json={"url": url}).json()
+
+    assert body["ingredient_groups"] == [
+        {"name": "Recheio", "ingredients": ["600 g de abóbora", "4 ovos"]},
+        {"name": "Massa", "ingredients": ["200 g de farinha"]},
+    ]
+    assert body["ingredients_count"] == 3
+    assert body["instruction_groups"] == [
+        {"name": "Recheio", "steps": ["Asse a abóbora."]},
+        {"name": "Massa", "steps": ["Misture os ingredientes."]},
+        {"name": "Montagem", "steps": ["Forre a fôrma e asse."]},
+    ]
+
+
 # --- Images ---
 
 
