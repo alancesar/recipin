@@ -5,7 +5,7 @@ from __future__ import annotations
 import html as html_lib
 import logging
 import re
-from typing import Any
+from typing import Any, NamedTuple
 
 import requests
 from bs4 import BeautifulSoup
@@ -74,12 +74,19 @@ def fetch(url: str, *, timeout: float = 15.0) -> str:
         raise FetchError(str(exc)) from exc
 
 
-def scrape(url: str, *, timeout: float = 15.0) -> RecipeData:
-    """Downloads the URL and returns the recipe JSON.
+class Scraped(NamedTuple):
+    data: RecipeData
+    html: str
+    """The whole page, kept as the source the recipe can be parsed again from."""
+
+
+def scrape(url: str, *, timeout: float = 15.0) -> Scraped:
+    """Downloads the URL and returns the recipe JSON along with the page HTML.
 
     Raises ``FetchError`` or ``NotARecipeError`` (both ``ScrapeError``).
     """
-    return parse(fetch(url, timeout=timeout), url)
+    html = fetch(url, timeout=timeout)
+    return Scraped(parse(html, url), html)
 
 
 def parse(html: str, url: str) -> RecipeData:

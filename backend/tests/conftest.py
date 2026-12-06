@@ -16,6 +16,8 @@ from recipes.config import get_settings
 
 SAMPLES_DIR = Path(__file__).parent.parent
 URL = "https://www.tudogostoso.com.br/receita/23-bolo-de-cenoura.html"
+PAGE = "<html><body>página de teste</body></html>"
+"""HTML that the faked ``scraper.scrape`` returns."""
 
 
 def load_sample(name: str) -> Any:
@@ -54,7 +56,9 @@ def scrape_returns(monkeypatch: pytest.MonkeyPatch) -> Callable[[dict[str, Any]]
 
     def use(data: dict[str, Any]) -> None:
         monkeypatch.setattr(
-            scraper, "scrape", lambda url, **_: dict(data, canonical_url=data.get("canonical_url", url))
+            scraper,
+            "scrape",
+            lambda url, **_: scraper.Scraped(dict(data, canonical_url=data.get("canonical_url", url)), PAGE),
         )
 
     return use
