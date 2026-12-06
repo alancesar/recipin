@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from importlib.metadata import version
 from typing import Annotated
 
+import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -133,6 +134,7 @@ def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Reci
             {"code": "fetch_failed", "message": "Não foi possível abrir o link."},
         ) from exc
     except scraper.NotARecipeError as exc:
+        logger.info("No recipe found at %s: %s", url, exc)
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             {
@@ -153,6 +155,7 @@ def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Reci
         response.status_code = status.HTTP_200_OK
         row = db.get_by_url(conn, source_url)
     else:
+        logger.info("Saved recipe #%d from %s", recipe_id, source_url)
         row = db.get_recipe(conn, recipe_id)
     if row is None:
         raise RuntimeError(f"recipe for {source_url} vanished right after being saved")
@@ -160,7 +163,7 @@ def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Reci
 
 
 def run() -> None:
-    import uvicorn
-
+    """Entry point of ``uv run recipes``."""
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s")
     settings = get_settings()
     uvicorn.run("recipes.app:app", host=settings.host, port=settings.port)

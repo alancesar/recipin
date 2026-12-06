@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html as html_lib
+import logging
 import re
 from typing import Any
 
@@ -20,11 +21,18 @@ USER_AGENT = (
 )
 
 
-class FetchError(Exception):
+logger = logging.getLogger(__name__)
+
+
+class ScrapeError(Exception):
+    """Base class for the errors of ``scrape``."""
+
+
+class FetchError(ScrapeError):
     """The page could not be downloaded."""
 
 
-class NotARecipeError(Exception):
+class NotARecipeError(ScrapeError):
     """The page has no recognizable recipe."""
 
 
@@ -39,7 +47,7 @@ def fetch_html(url: str, timeout: float) -> str:
 def scrape(url: str, *, timeout: float = 15.0) -> RecipeData:
     """Downloads the URL and returns the recipe JSON.
 
-    Raises ``FetchError`` or ``NotARecipeError``.
+    Raises ``FetchError`` or ``NotARecipeError`` (both ``ScrapeError``).
     """
     try:
         html = fetch_html(url, timeout)
@@ -62,6 +70,7 @@ def scrape(url: str, *, timeout: float = 15.0) -> RecipeData:
     if categories:
         data["categories"] = categories
     add_sections(data, schema, scraper.soup)
+    logger.debug("Scraped %s: %s", url, data["title"])
     return data
 
 
