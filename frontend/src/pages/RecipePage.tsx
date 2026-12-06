@@ -16,7 +16,6 @@ import {
   formatRating,
   formatYields,
   hostOf,
-  siteName,
 } from '../lib/format'
 import { useCheckedIngredients } from '../lib/useCheckedIngredients'
 import { ErrorState } from './ErrorState'
@@ -208,8 +207,8 @@ function countChecked(groups: IngredientGroup[], checked: Set<string>, only?: nu
 }
 
 function RatingLine({ recipe }: { recipe: Recipe }) {
-  const source = siteName(recipe)
   const author = distinctAuthor(recipe)
+  if (recipe.rating == null && !author) return null
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm leading-[18px] text-muted-foreground md:text-[15px]">
       {recipe.rating != null && (
@@ -225,36 +224,19 @@ function RatingLine({ recipe }: { recipe: Recipe }) {
               <span className="hidden md:inline"> avaliações</span>)
             </span>
           )}
-          {source && <span aria-hidden>·</span>}
+          {author && <span aria-hidden>·</span>}
         </>
       )}
-      {source &&
-        (recipe.canonical_url ? (
-          <a
-            href={recipe.canonical_url}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 underline decoration-1 underline-offset-[3px] hover:text-foreground"
-          >
-            {source}
-            <ArrowUpRight size={13} className="hidden md:block" />
-          </a>
-        ) : (
-          <span>{source}</span>
-        ))}
       {author && (
-        <>
-          <span aria-hidden>·</span>
-          <span>
-            por{' '}
-            <Link
-              to={`/receitas?autor=${encodeURIComponent(author.slug)}`}
-              className="underline decoration-1 underline-offset-[3px] hover:text-foreground"
-            >
-              {author.name}
-            </Link>
-          </span>
-        </>
+        <span>
+          por{' '}
+          <Link
+            to={`/receitas?autor=${encodeURIComponent(author.slug)}`}
+            className="underline decoration-1 underline-offset-[3px] hover:text-foreground"
+          >
+            {author.name}
+          </Link>
+        </span>
       )}
     </div>
   )
