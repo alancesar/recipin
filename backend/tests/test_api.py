@@ -171,7 +171,7 @@ def tudogostoso_html() -> str:
         "recipeInstructions": [
             step("Bata no liquidificador os ovos e o leite.", "Massa"),
             step("Frite a massa dos dois lados."),
-            step("Doure a cebola e acrescente a carne.", "Recheio"),
+            step("Doure a cebola e acrescente a carne.", "Recheio:"),
             step("Recheie as panquecas e enrole.", "Montagem"),
         ],
     }

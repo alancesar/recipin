@@ -89,6 +89,13 @@ def _step_texts(item) -> list[str]:
 _GENERIC_STEP_NAME = re.compile(r"^(passo|etapa|step)\s*\d+\s*[:.]?$", re.IGNORECASE)
 
 
+def _clean_heading(name) -> str | None:
+    """Título de seção sem espaços nem dois-pontos no fim ("Massa:" → "Massa")."""
+    if not isinstance(name, str):
+        return None
+    return name.strip().rstrip(":").strip() or None
+
+
 def _step_heading(item: dict) -> str | None:
     """Nome de um ``HowToStep`` que funciona como título de seção.
 
@@ -96,10 +103,9 @@ def _step_heading(item: dict) -> str | None:
     "Recheio"...). Muitos sites preenchem ``name`` com o começo do próprio texto
     ou com "Passo 1"; esses não contam.
     """
-    name = item.get("name")
-    if not isinstance(name, str) or not name.strip():
+    name = _clean_heading(item.get("name"))
+    if not name:
         return None
-    name = name.strip()
     text = _norm(" ".join(_step_texts(item)))
     if _GENERIC_STEP_NAME.match(name) or text.startswith(_norm(name).rstrip(".…")):
         return None
@@ -119,7 +125,7 @@ def schema_sections(schema: dict) -> list[dict]:
         types = _as_list(item.get("@type")) if isinstance(item, dict) else []
         if "HowToSection" in types:
             steps = [t for child in _as_list(item.get("itemListElement")) for t in _step_texts(child)]
-            name = (item.get("name") or "").strip() or None
+            name = _clean_heading(item.get("name"))
             if steps:
                 sections.append({"name": name, "steps": steps})
             current = None
