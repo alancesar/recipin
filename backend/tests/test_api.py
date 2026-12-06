@@ -1,11 +1,12 @@
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
 import requests
 from fastapi.testclient import TestClient
 
-from recipes import scraper
+from recipes import db, scraper
 from recipes.app import app
 
 SAMPLE = json.loads((Path(__file__).parent.parent / "sample.json").read_text())
@@ -280,8 +281,6 @@ def test_filter_by_category(client, monkeypatch):
 
 def test_migrates_old_database(tmp_path, monkeypatch):
     """Databases created before the derived columns get them, filled in."""
-    import sqlite3
-
     path = tmp_path / "old.db"
     old = sqlite3.connect(path)
     old.executescript(
@@ -366,3 +365,50 @@ def test_limit_keeps_total_count(client, monkeypatch):
     assert body["count"] == 6
     assert [i["title"] for i in body["items"]] == ["Receita 5", "Receita 4", "Receita 3", "Receita 2"]
     assert client.get("/recipes", params={"limit": 0}).status_code == 422
+
+
+def test_fetch_failure_hides_internal_error(client, monkeypatch):
+    def boom(url, timeout):
+        raise requests.ConnectionError("HTTPSConnectionPool(host='example.com')")
+
+    monkeypatch.setattr(scraper, "fetch_html", boom)
+    detail = client.post("/recipes", json={"url": "https://example.com/x"}).json()["detail"]
+    assert "HTTPSConnectionPool" not in detail["message"]
+
+
+def test_create_when_another_request_saved_it_first(client, monkeypatch):
+    """Two requests for the same URL: the other one inserts right before this one."""
+    real_insert = db.insert_recipe
+
+    def insert_after_another_request(conn, source_url, data):
+        other = db.connect()
+        try:
+            real_insert(other, source_url, data)
+        finally:
+            other.close()
+        return real_insert(conn, source_url, data)
+
+    monkeypatch.setattr(scraper, "scrape", fake_scrape(SAMPLE))
+    monkeypatch.setattr(db, "insert_recipe", insert_after_another_request)
+    r = client.post("/recipes", json={"url": URL})
+    assert r.status_code == 200
+    assert r.json()["title"] == "Bolo de cenoura"
+    assert client.get("/recipes").json()["count"] == 1
+
+
+def test_init_db_closes_its_connection(tmp_path, monkeypatch):
+    monkeypatch.setenv("RECIPES_DB", str(tmp_path / "test.db"))
+    opened: list[sqlite3.Connection] = []
+    real_connect = db.connect
+
+    def tracking_connect():
+        conn = real_connect()
+        opened.append(conn)
+        return conn
+
+    monkeypatch.setattr(db, "connect", tracking_connect)
+    db.init_db()
+    assert opened
+    for conn in opened:
+        with pytest.raises(sqlite3.ProgrammingError):
+            conn.execute("SELECT 1")

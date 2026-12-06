@@ -7,6 +7,7 @@ import os
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterator
+from contextlib import closing
 
 from .normalize import author_item, category_items, fold, site_item
 
@@ -69,7 +70,8 @@ def get_connection() -> Iterator[sqlite3.Connection]:
 
 
 def init_db() -> None:
-    with connect() as conn:
+    # sqlite3's own context manager only commits; ``closing`` also closes.
+    with closing(connect()) as conn, conn:
         conn.executescript(SCHEMA)
         _migrate(conn)
 
@@ -98,7 +100,8 @@ def _row_to_recipe(row: sqlite3.Row) -> dict:
     return {"id": row["id"], "created_at": row["created_at"], "data": json.loads(row["data"])}
 
 
-def insert_recipe(conn: sqlite3.Connection, source_url: str, data: dict) -> int:
+def insert_recipe(conn: sqlite3.Connection, source_url: str, data: dict) -> int | None:
+    """Saves a new recipe and returns its id, or ``None`` if ``source_url`` is already saved."""
     values = {
         "source_url": source_url,
         "data": json.dumps(data, ensure_ascii=False, default=str),
@@ -106,8 +109,13 @@ def insert_recipe(conn: sqlite3.Connection, source_url: str, data: dict) -> int:
     }
     columns = ", ".join(values)
     placeholders = ", ".join(f":{c}" for c in values)
-    with conn:
-        cur = conn.execute(f"INSERT INTO recipes ({columns}) VALUES ({placeholders})", values)
+    try:
+        with conn:
+            cur = conn.execute(f"INSERT INTO recipes ({columns}) VALUES ({placeholders})", values)
+    except sqlite3.IntegrityError as exc:
+        if "recipes.source_url" in str(exc):
+            return None
+        raise
     return cur.lastrowid
 
 

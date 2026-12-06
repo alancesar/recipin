@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
 from contextlib import asynccontextmanager
@@ -39,6 +40,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+logger = logging.getLogger(__name__)
 
 Conn = Annotated[sqlite3.Connection, Depends(db.get_connection)]
 
@@ -194,9 +197,10 @@ def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Reci
     try:
         data = scraper.scrape(url)
     except scraper.FetchError as exc:
+        logger.warning("Could not fetch %s: %s", url, exc)
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY,
-            {"code": "fetch_failed", "message": f"Não foi possível abrir o link: {exc}"},
+            {"code": "fetch_failed", "message": "Não foi possível abrir o link."},
         ) from exc
     except scraper.NotARecipeError as exc:
         raise HTTPException(
@@ -214,7 +218,15 @@ def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Reci
         return _to_recipe(existing)
 
     recipe_id = db.insert_recipe(conn, source_url, data)
-    return _to_recipe(db.get_recipe(conn, recipe_id))
+    if recipe_id is None:
+        # Another request saved the same URL between the lookup and the insert.
+        response.status_code = status.HTTP_200_OK
+        row = db.get_by_url(conn, source_url)
+    else:
+        row = db.get_recipe(conn, recipe_id)
+    if row is None:
+        raise RuntimeError(f"recipe for {source_url} vanished right after being saved")
+    return _to_recipe(row)
 
 
 def run() -> None:
