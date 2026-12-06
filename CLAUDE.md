@@ -1,30 +1,34 @@
 # Receitas
 
-App para guardar receitas a partir do link do site original. Monorepo com duas partes:
+An app that saves recipes from the original site's link. A monorepo in two parts:
 
-- `backend/`: FastAPI + SQLite (Python, `uv`). Importa receitas com recipe-scrapers e guarda o JSON da receita mais colunas derivadas para busca (`categories`, `title_search`, `author`, `site`), migradas automaticamente ao iniciar. Detalhes em `backend/README.md`.
-- `frontend/`: Vite + React + TypeScript + Tailwind v4, TanStack Query e react-router. O Vite faz proxy de `/api` para o backend (`API_PROXY_TARGET`, padrão `http://127.0.0.1:8000`).
+- `backend/`: FastAPI + SQLite (Python, `uv`), package `recipes`. Imports recipes with recipe-scrapers and stores the recipe JSON plus columns derived for search (`categories`, `title_search`, `author`, `site`), migrated automatically on startup. Details in `backend/README.md`.
+- `frontend/`: Vite + React + TypeScript + Tailwind v4, TanStack Query and react-router. Vite proxies `/api` to the backend (`API_PROXY_TARGET`, default `http://127.0.0.1:8000`).
 
-## Comandos
+## Commands
 
 ```bash
-cd backend && uv run receitas          # API em :8000
-cd backend && uv run pytest            # testes
-cd backend && uv run receitas-refresh  # baixa de novo as receitas salvas (aceita ids)
-cd frontend && npm run dev             # app em :5173
+cd backend && uv run recipes          # API on :8000
+cd backend && uv run pytest           # tests
+cd backend && uv run recipes-refresh  # downloads the saved recipes again (accepts ids)
+cd frontend && npm run dev            # app on :5173
 cd frontend && npm run build && npm run lint
 ```
 
 ## Design
 
-O design fica no Paper, no arquivo "Receitas — App": https://app.paper.design/file/01M94FC7MP1AJQ7F9CXGKXETM4/p-3-0
+The design lives in Paper, in the file "Receitas — App": https://app.paper.design/file/01M94FC7MP1AJQ7F9CXGKXETM4/p-3-0
 
-- Páginas: "Design system" (tokens), "Mobile" (artboards 01–06) e "Desktop" (artboards D1–D4).
-- Os tokens de `frontend/src/index.css` (`@theme`) vêm do Paper. Leia valores com `get_jsx`/`get_computed_styles`, nunca de screenshot.
-- **Toda mudança visual no frontend deve ser refletida no Paper.** Ao criar ou alterar uma tela, componente, estado ou texto visível, atualize os artboards correspondentes (desktop e mobile) ou crie um artboard novo seguindo a numeração. Confira o resultado com screenshot.
+- Pages: "Design system" (tokens), "Mobile" (artboards 01–06) and "Desktop" (artboards D1–D4).
+- The tokens in `frontend/src/index.css` (`@theme`) come from Paper. Read values with `get_jsx`/`get_computed_styles`, never from a screenshot.
+- **Every visual change in the frontend must be reflected in Paper.** When creating or changing a screen, component, state or visible text, update the matching artboards (desktop and mobile) or create a new artboard following the numbering. Check the result with a screenshot.
 
-## Convenções
+## Language
 
-- Textos da interface, mensagens de commit e documentação em português.
-- Um commit por mudança lógica.
-- Parâmetros de URL do frontend em português (`categoria`, `autor`, `site`, `q`); a API usa os nomes em inglês.
+- **Everything is in English except the user interface.** Code (identifiers, comments, docstrings, test names, CLI output), documentation (READMEs, this file) and commit messages are written in English.
+- **The interface stays in Portuguese:** text visible on screen, `aria-label`s, the API error `message`s the frontend shows, and the frontend's routes and URL parameters (`/receitas`, `categoria`, `autor`, `site`, `q`). The API itself uses English names (`category`, `author`...).
+- Recipe data (titles, categories, sample JSON in tests) stays as the sites publish it.
+
+## Conventions
+
+- One commit per logical change.
