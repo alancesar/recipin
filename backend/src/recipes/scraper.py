@@ -167,9 +167,26 @@ def valid_image(value: Any) -> str | None:
 _TAG = re.compile(r"</?[a-zA-Z][^>]*>")
 
 
+# "*" that could open emphasis ("*Massa*"), and "*" glued to the end of a word ("lid**").
+_EMPHASIS_OPEN = re.compile(r"(?:^|\s)\*+\S")
+_FOOTNOTE_MARK = re.compile(r"(?<=\w)\*+(?=\W|$)")
+
+
+def _drop_footnote_marks(text: str) -> str:
+    """Removes footnote asterisks ("a lid** over") from a text without emphasis.
+
+    smitten kitchen points steps to notes that aren't on the page.
+    """
+    if _EMPHASIS_OPEN.search(text):
+        return text
+    return _FOOTNOTE_MARK.sub("", text)
+
+
 def _clean_text(text: str) -> str:
-    """JSON-LD text without HTML entities (``&#39;``, ``&nbsp;``), tags or repeated spaces."""
-    return collapse_spaces(html_lib.unescape(_TAG.sub(" ", html_lib.unescape(text))))
+    """JSON-LD text without HTML entities (``&#39;``, ``&nbsp;``), tags, footnote
+    asterisks or repeated spaces."""
+    text = html_lib.unescape(_TAG.sub(" ", html_lib.unescape(text)))
+    return collapse_spaces(_drop_footnote_marks(text))
 
 
 def _norm(text: str) -> str:

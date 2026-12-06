@@ -225,6 +225,17 @@ def test_emphasized_items_open_sections(client, fetch_returns):
     ]
 
 
+def test_footnote_asterisks_are_dropped():
+    assert scraper._clean_text("Heat a skillet with a lid** over high heat.") == (
+        "Heat a skillet with a lid over high heat."
+    )
+    assert scraper._clean_text("Salt*, to taste") == "Salt, to taste"
+    # emphasis and math stay
+    assert scraper._clean_text("*Recheio*") == "*Recheio*"
+    assert scraper._clean_text("Mix **well** and bake*.") == "Mix **well** and bake*."
+    assert scraper._clean_text("2 * 3 colheres") == "2 * 3 colheres"
+
+
 # --- Images ---
 
 
