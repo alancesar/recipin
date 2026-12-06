@@ -62,8 +62,17 @@ def scrape(url: str, *, timeout: float = 15.0) -> dict:
 # --- Receitas divididas em seções ("Para a massa", "Para a cobertura"...) ---
 
 
+_TAG = re.compile(r"</?[a-zA-Z][^>]*>")
+
+
+def _clean_text(text: str) -> str:
+    """Texto do JSON-LD sem entidades HTML (``&#39;``, ``&nbsp;``), tags nem espaços repetidos."""
+    text = html_lib.unescape(_TAG.sub(" ", html_lib.unescape(text)))
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def _norm(text: str) -> str:
-    return re.sub(r"\s+", " ", html_lib.unescape(text)).strip().casefold()
+    return _clean_text(text).casefold()
 
 
 def _as_list(value) -> list:
@@ -75,11 +84,12 @@ def _as_list(value) -> list:
 def _step_texts(item) -> list[str]:
     """Texto de um HowToStep, que pode vir direto em ``text`` ou aninhado em ``itemListElement``."""
     if isinstance(item, str):
-        return [item.strip()] if item.strip() else []
+        text = _clean_text(item)
+        return [text] if text else []
     if not isinstance(item, dict):
         return []
-    if isinstance(item.get("text"), str) and item["text"].strip():
-        return [item["text"].strip()]
+    if isinstance(item.get("text"), str) and _clean_text(item["text"]):
+        return [_clean_text(item["text"])]
     texts: list[str] = []
     for child in _as_list(item.get("itemListElement")):
         texts.extend(_step_texts(child))
@@ -93,7 +103,7 @@ def _clean_heading(name) -> str | None:
     """Título de seção sem espaços nem dois-pontos no fim ("Massa:" → "Massa")."""
     if not isinstance(name, str):
         return None
-    return name.strip().rstrip(":").strip() or None
+    return _clean_text(name).rstrip(":").strip() or None
 
 
 def _step_heading(item: dict) -> str | None:

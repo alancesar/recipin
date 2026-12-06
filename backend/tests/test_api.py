@@ -206,6 +206,24 @@ def test_step_names_that_are_not_headings():
     assert scraper.schema_sections(schema) == []
 
 
+def test_section_texts_without_html_entities():
+    schema = {
+        "recipeInstructions": [
+            {
+                "@type": "HowToSection",
+                "name": "Crust&nbsp;",
+                "itemListElement": [
+                    step("Don&#39;t let it go soggy.&nbsp;Bake it."),
+                    step("<p>It won&#039;t split.\xa0 Stir.</p>"),
+                ],
+            }
+        ]
+    }
+    assert scraper.schema_sections(schema) == [
+        {"name": "Crust", "steps": ["Don't let it go soggy. Bake it.", "It won't split. Stir."]}
+    ]
+
+
 @pytest.mark.parametrize(
     ("category", "expected"),
     [
