@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, Check, ChevronLeft, Star } from 'lucide-react'
-import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ApiError, api } from '../api/client'
 import type { IngredientGroup, InstructionGroup, Recipe } from '../api/types'
 import { CategoryBadges } from '../components/CategoryBadges'
 import { RecipeImage } from '../components/RecipeImage'
+import { Toast } from '../components/Toast'
 import { btn, cx } from '../components/ui'
 import {
   distinctAuthor,
@@ -38,9 +39,31 @@ export function RecipePage() {
   return <RecipeView recipe={data} />
 }
 
+/**
+ * Shows the "Receita salva" toast once after an import, which navigates here with `{ saved: true }`.
+ * The router state is cleared right away, so a reload or going back and forward doesn't show it again.
+ */
+function useSavedToast() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const saved = (location.state as { saved?: boolean } | null)?.saved === true
+  // Key of the navigation that brought the toast; it also covers importing from another
+  // recipe page, where this component doesn't remount
+  const [toastKey, setToastKey] = useState<string | null>(null)
+  if (saved && toastKey !== location.key) setToastKey(location.key)
+
+  useEffect(() => {
+    if (saved) navigate(location.pathname, { replace: true, state: null })
+  }, [saved, navigate, location.pathname])
+
+  const close = useCallback(() => setToastKey(null), [])
+  return [toastKey, close] as const
+}
+
 function RecipeView({ recipe }: { recipe: Recipe }) {
   const { checked, toggle } = useCheckedIngredients(recipe.id)
   const [tab, setTab] = useState<'ingredientes' | 'preparo'>('ingredientes')
+  const [savedToastKey, closeSaved] = useSavedToast()
 
   const meta = [
     { label: 'Preparo', value: formatMinutes(recipe.prep_time) },
@@ -57,6 +80,15 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
 
   return (
     <article className="pb-10 md:pb-24">
+      {savedToastKey && (
+        <Toast
+          key={savedToastKey}
+          title="Receita salva"
+          body={`${recipe.title} está na sua biblioteca.`}
+          onClose={closeSaved}
+        />
+      )}
+
       {/* Mobile hero: edge-to-edge image with a back button */}
       <RecipeImage src={recipe.image} seed={recipe.id} className="h-[320px] md:hidden">
         <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/30 to-transparent" />

@@ -55,7 +55,8 @@ export function AddRecipe({ open, onOpenChange }: Props) {
       queryClient.setQueryData(['recipe', recipe.id], recipe)
       void queryClient.invalidateQueries({ queryKey: ['recipes'] })
       handleOpenChange(false)
-      navigate(`/receitas/${recipe.id}`)
+      // The recipe page shows the "Receita salva" toast from this state
+      navigate(`/receitas/${recipe.id}`, { state: { saved: true } })
     },
   })
 
