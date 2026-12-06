@@ -7,7 +7,7 @@ import { useAddRecipe } from '../components/AddRecipeContext'
 import { CategoryBadges } from '../components/CategoryBadges'
 import { RecipeImage } from '../components/RecipeImage'
 import { btn, cx } from '../components/ui'
-import { formatMinutes, formatRating, formatYields, isJustNow, plural } from '../lib/format'
+import { formatMinutes, formatRating, formatYields, isJustNow, plural, siteName } from '../lib/format'
 import { ErrorState } from './ErrorState'
 
 export function Library() {
@@ -65,7 +65,7 @@ function PageHeader({ count }: { count: number }) {
 }
 
 function MetaLine({ recipe, withYields, className }: { recipe: RecipeSummary; withYields: boolean; className?: string }) {
-  const parts = [recipe.site_name ?? recipe.host, formatMinutes(recipe.total_time), withYields ? formatYields(recipe.yields) : null].filter(
+  const parts = [siteName(recipe), formatMinutes(recipe.total_time), withYields ? formatYields(recipe.yields) : null].filter(
     Boolean,
   ) as string[]
   return (

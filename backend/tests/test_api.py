@@ -237,3 +237,44 @@ def test_search_by_title(client, monkeypatch):
     assert titles("_") == []
     assert titles("   ") == ["Queijadinha 100%", "Bolo de cenoura", "Pão de queijo mineiro"]
     assert client.get("/recipes", params={"q": "bolo", "category": "lanches"}).json()["count"] == 0
+
+
+def test_filter_by_author_and_site(client, monkeypatch):
+    add(client, monkeypatch, 1, title="Bolo", author="Maria F. N. Vechi")
+    add(client, monkeypatch, 2, title="Coxinha", author="CLAUDIA MARCIA KARAM")
+    add(
+        client,
+        monkeypatch,
+        3,
+        title="Drinque",
+        author="Panelinha",
+        site_name="Panelinha - Receitas que funcionam",
+        host="panelinha.com.br",
+    )
+
+    def titles(**params):
+        return [i["title"] for i in client.get("/recipes", params=params).json()["items"]]
+
+    assert titles(author="maria-f-n-vechi") == ["Bolo"]
+    assert titles(author="Claudia Márcia Karam") == ["Coxinha"]  # nome também é aceito
+    assert titles(site="tudogostoso-com-br") == ["Coxinha", "Bolo"]
+    assert titles(site="panelinha-com-br") == ["Drinque"]
+    assert titles(site="panelinha-com-br", author="panelinha") == ["Drinque"]
+
+    item = client.get("/recipes", params={"author": "panelinha"}).json()["items"][0]
+    assert item["author"] == {"name": "Panelinha", "slug": "panelinha"}
+    assert item["site"] == {"name": "Panelinha", "slug": "panelinha-com-br"}
+
+    detail = client.get("/recipes/2").json()
+    assert detail["author"] == {"name": "Claudia Marcia Karam", "slug": "claudia-marcia-karam"}
+    assert detail["site"] == {"name": "TudoGostoso", "slug": "tudogostoso-com-br"}
+
+    assert client.get("/sites").json() == [
+        {"name": "TudoGostoso", "slug": "tudogostoso-com-br", "count": 2},
+        {"name": "Panelinha", "slug": "panelinha-com-br", "count": 1},
+    ]
+    assert [a["slug"] for a in client.get("/authors").json()] == [
+        "claudia-marcia-karam",
+        "maria-f-n-vechi",
+        "panelinha",
+    ]

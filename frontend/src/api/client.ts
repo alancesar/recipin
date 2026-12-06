@@ -1,4 +1,4 @@
-import type { CategoryCount, Recipe, RecipeList } from './types'
+import type { CategoryCount, NamedCount, Recipe, RecipeList } from './types'
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api'
 
@@ -19,6 +19,13 @@ export class ApiError extends Error {
     this.code = code
     this.status = status
   }
+}
+
+export interface RecipeFilters {
+  category?: string
+  q?: string
+  author?: string
+  site?: string
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -47,13 +54,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  listRecipes: (filters: { category?: string; q?: string } = {}) => {
+  listRecipes: (filters: RecipeFilters = {}) => {
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
     const qs = params.toString()
     return request<RecipeList>(`/recipes${qs ? `?${qs}` : ''}`)
   },
   listCategories: () => request<CategoryCount[]>('/categories'),
+  listAuthors: () => request<NamedCount[]>('/authors'),
+  listSites: () => request<NamedCount[]>('/sites'),
   getRecipe: (id: number | string) => request<Recipe>(`/recipes/${id}`),
   createRecipe: (url: string) =>
     request<Recipe>('/recipes', { method: 'POST', body: JSON.stringify({ url }) }),

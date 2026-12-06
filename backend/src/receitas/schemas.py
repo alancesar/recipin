@@ -18,10 +18,23 @@ class CategoryCount(Category):
     count: int
 
 
+class Named(BaseModel):
+    """Autor ou site: nome para exibir e slug para filtrar."""
+
+    name: str
+    slug: str
+
+
+class NamedCount(Named):
+    count: int
+
+
 class RecipeSummary(BaseModel):
     id: int
     title: str
     categories: list[Category] = []
+    author: Named | None = None
+    site: Named | None = None
     image: str | None = None
     site_name: str | None = None
     host: str | None = None
@@ -49,7 +62,6 @@ class InstructionGroup(BaseModel):
 
 class Recipe(RecipeSummary):
     description: str | None = None
-    author: str | None = None
     prep_time: int | None = None
     cook_time: int | None = None
     canonical_url: str | None = None

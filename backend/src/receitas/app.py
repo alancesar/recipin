@@ -11,9 +11,10 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import db, scraper
-from .normalize import category_items, slugify
+from .normalize import author_item, category_items, site_item, slugify
 from .schemas import (
     CategoryCount,
+    NamedCount,
     ErrorResponse,
     IngredientGroup,
     InstructionGroup,
@@ -98,7 +99,8 @@ def _to_recipe(row: dict) -> Recipe:
         rating=data.get("ratings"),
         ratings_count=data.get("ratings_count"),
         description=data.get("description"),
-        author=data.get("author"),
+        author=author_item(data),
+        site=site_item(data),
         prep_time=data.get("prep_time"),
         cook_time=data.get("cook_time"),
         canonical_url=data.get("canonical_url"),
@@ -122,8 +124,18 @@ def list_recipes(
     q: Annotated[
         str | None, Query(description="Trecho do título; ignora acentos e maiúsculas")
     ] = None,
+    author: Annotated[str | None, Query(description="Slug do autor, ex.: `panelinha`")] = None,
+    site: Annotated[
+        str | None, Query(description="Slug do site (domínio), ex.: `tudogostoso-com-br`")
+    ] = None,
 ) -> RecipeList:
-    rows = db.list_recipes(conn, category=slugify(category) if category else None, q=q)
+    rows = db.list_recipes(
+        conn,
+        category=slugify(category) if category else None,
+        q=q,
+        author=slugify(author) if author else None,
+        site=slugify(site) if site else None,
+    )
     items = [RecipeSummary(**row) for row in rows]
     return RecipeList(count=len(items), items=items)
 
@@ -132,6 +144,18 @@ def list_recipes(
 def list_categories(conn: Conn) -> list[CategoryCount]:
     """Categorias em uso na biblioteca, das mais frequentes para as menos."""
     return [CategoryCount(**c) for c in db.list_categories(conn)]
+
+
+@app.get("/authors", response_model=list[NamedCount])
+def list_authors(conn: Conn) -> list[NamedCount]:
+    """Autores com receitas na biblioteca."""
+    return [NamedCount(**a) for a in db.list_facet(conn, "author")]
+
+
+@app.get("/sites", response_model=list[NamedCount])
+def list_sites(conn: Conn) -> list[NamedCount]:
+    """Sites de origem das receitas."""
+    return [NamedCount(**s) for s in db.list_facet(conn, "site")]
 
 
 @app.get(

@@ -8,7 +8,7 @@ import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterator
 
-from .normalize import category_items, fold
+from .normalize import author_item, category_items, fold, site_item
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS recipes (
@@ -27,12 +27,17 @@ DERIVED_COLUMNS: dict[str, Callable[[dict], str]] = {
     "categories": lambda data: json.dumps(category_items(data), ensure_ascii=False),
     # título sem acentos e em minúsculas, para busca com LIKE
     "title_search": lambda data: fold(data.get("title") or ""),
+    # {"name": ..., "slug": ...} ou null
+    "author": lambda data: json.dumps(author_item(data), ensure_ascii=False),
+    "site": lambda data: json.dumps(site_item(data), ensure_ascii=False),
 }
 
 SUMMARY_COLUMNS = """
     id,
     created_at,
     categories,
+    author,
+    site,
     json_extract(data, '$.title')         AS title,
     json_extract(data, '$.image')         AS image,
     json_extract(data, '$.site_name')     AS site_name,
@@ -141,7 +146,12 @@ def _like_pattern(term: str) -> str:
 
 
 def list_recipes(
-    conn: sqlite3.Connection, *, category: str | None = None, q: str | None = None
+    conn: sqlite3.Connection,
+    *,
+    category: str | None = None,
+    q: str | None = None,
+    author: str | None = None,
+    site: str | None = None,
 ) -> list[dict]:
     where: list[str] = []
     params: dict[str, str] = {}
@@ -156,12 +166,21 @@ def list_recipes(
             " WHERE json_extract(value, '$.slug') = :category)"
         )
         params["category"] = category
+    if author:
+        where.append("json_extract(author, '$.slug') = :author")
+        params["author"] = author
+    if site:
+        where.append("json_extract(site, '$.slug') = :site")
+        params["site"] = site
     clause = f"WHERE {' AND '.join(where)}" if where else ""
     rows = conn.execute(
         f"SELECT {SUMMARY_COLUMNS} FROM recipes {clause} ORDER BY created_at DESC, id DESC",
         params,
     ).fetchall()
-    return [{**dict(row), "categories": json.loads(row["categories"])} for row in rows]
+    return [
+        {**dict(row), **{c: json.loads(row[c]) for c in ("categories", "author", "site")}}
+        for row in rows
+    ]
 
 
 def list_categories(conn: sqlite3.Connection) -> list[dict]:
@@ -178,5 +197,24 @@ def list_categories(conn: sqlite3.Connection) -> list[dict]:
     result = [
         {"slug": slug, "name": names[slug].most_common(1)[0][0], "count": len(ids)}
         for slug, ids in recipes.items()
+    ]
+    return sorted(result, key=lambda c: (-c["count"], c["name"].casefold()))
+
+
+
+def list_facet(conn: sqlite3.Connection, column: str) -> list[dict]:
+    """Valores distintos de uma coluna ``{name, slug}`` (``author`` ou ``site``) com contagem."""
+    if column not in ("author", "site"):
+        raise ValueError(column)
+    rows = conn.execute(
+        f"SELECT json_extract({column}, '$.slug') AS slug, json_extract({column}, '$.name') AS name"
+        f" FROM recipes WHERE json_extract({column}, '$.slug') IS NOT NULL"
+    ).fetchall()
+    names: dict[str, Counter] = {}
+    for row in rows:
+        names.setdefault(row["slug"], Counter())[row["name"]] += 1
+    result = [
+        {"slug": slug, "name": counter.most_common(1)[0][0], "count": sum(counter.values())}
+        for slug, counter in names.items()
     ]
     return sorted(result, key=lambda c: (-c["count"], c["name"].casefold()))

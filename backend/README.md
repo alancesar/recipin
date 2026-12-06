@@ -23,10 +23,12 @@ Variáveis de ambiente:
 
 | Método | Rota | Uso |
 |---|---|---|
-| `GET` | `/recipes` | Biblioteca: `{count, items}`, mais recentes primeiro. Filtros combináveis: `?category=<slug>`, `?q=<trecho do título>` |
+| `GET` | `/recipes` | Biblioteca: `{count, items}`, mais recentes primeiro. Filtros combináveis: `?category=`, `?author=`, `?site=` (slugs) e `?q=<trecho do título>` |
 | `POST` | `/recipes` | Importa `{ "url": "..." }`. `201` nova, `200` se já existia |
 | `GET` | `/recipes/{id}` | Receita completa, com ingredientes e preparo agrupados |
 | `GET` | `/categories` | Categorias em uso: `[{name, slug, count}]` |
+| `GET` | `/authors` | Autores: `[{name, slug, count}]` |
+| `GET` | `/sites` | Sites de origem: `[{name, slug, count}]` |
 | `GET` | `/health` | Healthcheck |
 
 Erros do `POST /recipes` vêm como `{"detail": {"code", "message"}}`:
@@ -57,6 +59,11 @@ antigos, criadas e preenchidas ao iniciar a API:
 - `title_search`: título sem acentos e em minúsculas. O `LIKE` do SQLite só
   ignora caixa em ASCII, então a busca `?q=` compara essa coluna com o termo
   normalizado do mesmo jeito (`pao` encontra "Pão de queijo").
+- `author`: JSON `{name, slug}` de quem publicou (no TudoGostoso, a pessoa; no
+  Panelinha, a própria marca). Nomes em CAIXA ALTA viram "Nome Próprio".
+- `site`: JSON `{name, slug}`. O nome vem de `site_name` sem slogan
+  ("Panelinha - Receitas que funcionam" → "Panelinha") e o slug vem do domínio
+  (`panelinha-com-br`), que é estável.
 
 ```sh
 sqlite3 receitas.db "select id, json_extract(data, '$.title') from recipes"

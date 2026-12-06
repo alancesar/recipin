@@ -57,3 +57,13 @@ export function formatHeading(name: string): string {
   const lower = name.toLocaleLowerCase('pt-BR')
   return lower.charAt(0).toLocaleUpperCase('pt-BR') + lower.slice(1)
 }
+
+/** Nome curto do site ("Panelinha"), com o domínio como reserva. */
+export const siteName = (r: { site: { name: string } | null; host: string | null }) => r.site?.name ?? r.host
+
+/** O autor só vale a pena mostrar quando não é o próprio site ("Panelinha" por "Panelinha"). */
+export function distinctAuthor(r: { author: { name: string; slug: string } | null; site: { name: string } | null }) {
+  if (!r.author) return null
+  const norm = (s: string) => s.normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()
+  return r.site && norm(r.site.name) === norm(r.author.name) ? null : r.author
+}

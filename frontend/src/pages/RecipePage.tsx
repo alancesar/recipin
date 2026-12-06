@@ -7,7 +7,16 @@ import type { IngredientGroup, InstructionGroup, Recipe } from '../api/types'
 import { CategoryBadges } from '../components/CategoryBadges'
 import { RecipeImage } from '../components/RecipeImage'
 import { btn, cx } from '../components/ui'
-import { formatCount, formatHeading, formatMinutes, formatRating, formatYields, hostOf } from '../lib/format'
+import {
+  distinctAuthor,
+  formatCount,
+  formatHeading,
+  formatMinutes,
+  formatRating,
+  formatYields,
+  hostOf,
+  siteName,
+} from '../lib/format'
 import { useCheckedIngredients } from '../lib/useCheckedIngredients'
 import { ErrorState } from './ErrorState'
 
@@ -167,7 +176,8 @@ function countChecked(groups: IngredientGroup[], checked: Set<string>, only?: nu
 }
 
 function RatingLine({ recipe }: { recipe: Recipe }) {
-  const source = recipe.site_name ?? recipe.host
+  const source = siteName(recipe)
+  const author = distinctAuthor(recipe)
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm leading-[18px] text-muted-foreground md:text-[15px]">
       {recipe.rating != null && (
@@ -200,6 +210,12 @@ function RatingLine({ recipe }: { recipe: Recipe }) {
         ) : (
           <span>{source}</span>
         ))}
+      {author && (
+        <>
+          <span aria-hidden>·</span>
+          <span>por {author.name}</span>
+        </>
+      )}
     </div>
   )
 }

@@ -57,3 +57,36 @@ def category_items(data: dict) -> list[dict]:
             seen.add(slug)
             items.append({"name": name, "slug": slug})
     return items
+
+
+def _clean_name(name: str) -> str:
+    """Tira espaços extras e desfaz CAIXA ALTA ("CLAUDIA KARAM" → "Claudia Karam")."""
+    name = re.sub(r"\s+", " ", name).strip()
+    letters = re.sub(r"[^\w]", "", name)
+    if letters and letters.isupper() and len(letters) > 3:
+        name = " ".join(w.capitalize() if w.isupper() else w for w in name.split(" "))
+    return name
+
+
+def author_item(data: dict) -> dict | None:
+    """Autor da receita com slug. Pode ser uma pessoa ou a própria marca do site."""
+    author = data.get("author")
+    if isinstance(author, list):
+        author = next((a for a in author if isinstance(a, str) and a.strip()), None)
+    if not isinstance(author, str) or not author.strip():
+        return None
+    name = _clean_name(author)
+    slug = slugify(name)
+    return {"name": name, "slug": slug} if slug else None
+
+
+def site_item(data: dict) -> dict | None:
+    """Site de origem. O nome vem de ``site_name`` sem slogan ("Panelinha - Receitas
+    que funcionam" → "Panelinha"); o slug vem do domínio, que é estável."""
+    host = (data.get("host") or "").strip().lower()
+    host = host.removeprefix("www.")
+    raw = data.get("site_name") if isinstance(data.get("site_name"), str) else ""
+    name = re.split(r"\s+[-|–—:]\s+", raw.strip())[0].strip() if raw.strip() else ""
+    name = _clean_name(name) or host
+    slug = slugify(host or name)
+    return {"name": name, "slug": slug} if slug else None

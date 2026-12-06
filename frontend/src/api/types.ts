@@ -9,12 +9,24 @@ export interface CategoryCount extends Category {
   count: number
 }
 
+/** Autor ou site: nome para exibir e slug para filtrar. */
+export interface Named {
+  name: string
+  slug: string
+}
+
+export interface NamedCount extends Named {
+  count: number
+}
+
 export interface RecipeSummary {
   id: number
   title: string
   categories: Category[]
   image: string | null
   site_name: string | null
+  site: Named | null
+  author: Named | null
   host: string | null
   total_time: number | null
   yields: string | null
@@ -40,7 +52,6 @@ export interface InstructionGroup {
 
 export interface Recipe extends RecipeSummary {
   description: string | null
-  author: string | null
   prep_time: number | null
   cook_time: number | null
   canonical_url: string | null
