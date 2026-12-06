@@ -21,7 +21,7 @@ cd frontend && npm run build && npm run lint
 
 The design lives in Paper, in the file "ReciPin — App": https://app.paper.design/file/01M94FC7MP1AJQ7F9CXGKXETM4/p-3-0
 
-- Pages: "Design system" (tokens), "Mobile" (artboards 01–20) and "Desktop" (artboards D1–D20). Artboards are numbered in the order of the user journey and laid out in one row per section (first access and adding a recipe, library, recipe, all recipes, invalid address). The same number is the same screen on both pages; mobile splits the recipe tabs into 10a/10b and 11a/11b.
+- Pages: "Design system" (tokens), "Mobile" (artboards 01–21) and "Desktop" (artboards D1–D21). Artboards are numbered in the order of the user journey and laid out in one row per section (first access and adding a recipe, library, recipe, all recipes, invalid address). The same number is the same screen on both pages; mobile splits the recipe tabs into 11a/11b and 12a/12b.
 - The tokens in `frontend/src/index.css` (`@theme`) come from Paper. Read values with `get_jsx`/`get_computed_styles`, never from a screenshot.
 - **Every visual change in the frontend must be reflected in Paper.** When creating or changing a screen, component, state or visible text, update the matching artboards (desktop and mobile) or create a new artboard in its section's row and renumber the artboards after it so the order still follows the journey. Check the result with a screenshot.
 
