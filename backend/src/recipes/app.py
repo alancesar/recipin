@@ -12,20 +12,17 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import db, scraper
+from . import db, presenters, scraper
 from .config import get_settings
-from .normalize import author_item, category_items, site_item, slugify
+from .normalize import slugify
 from .schemas import (
     ErrorResponse,
-    IngredientGroup,
-    InstructionGroup,
     NamedCount,
     Recipe,
     RecipeCreate,
     RecipeList,
     RecipeSummary,
 )
-from .types import RecipeData, StoredRecipe
 
 
 @asynccontextmanager
@@ -45,74 +42,6 @@ app.add_middleware(
 logger = logging.getLogger(__name__)
 
 Conn = Annotated[sqlite3.Connection, Depends(db.get_connection)]
-
-
-def _ingredient_groups(data: RecipeData) -> list[IngredientGroup]:
-    groups = [
-        IngredientGroup(name=g.get("purpose"), ingredients=g.get("ingredients") or [])
-        for g in data.get("ingredient_groups") or []
-        if g.get("ingredients")
-    ]
-    if not groups and data.get("ingredients"):
-        groups = [IngredientGroup(name=None, ingredients=data["ingredients"])]
-    return groups
-
-
-def _instruction_groups(data: RecipeData, headings: set[str]) -> list[InstructionGroup]:
-    """Instruction sections.
-
-    Uses the schema.org sections when the scraper found them; otherwise splits
-    ``instructions_list`` using the ingredient group names as headings.
-    """
-    if data.get("instruction_sections"):
-        return [
-            InstructionGroup(name=s.get("name"), steps=s["steps"])
-            for s in data["instruction_sections"]
-            if s.get("steps")
-        ]
-    groups: list[InstructionGroup] = []
-    current: InstructionGroup | None = None
-    for item in data.get("instructions_list") or []:
-        text = item.strip()
-        if not text:
-            continue
-        if text in headings:
-            current = InstructionGroup(name=text, steps=[])
-            groups.append(current)
-            continue
-        if current is None:
-            current = InstructionGroup(name=None, steps=[])
-            groups.append(current)
-        current.steps.append(text)
-    return [g for g in groups if g.steps]
-
-
-def _to_recipe(row: StoredRecipe) -> Recipe:
-    data = row["data"]
-    ingredient_groups = _ingredient_groups(data)
-    headings = {g.name for g in ingredient_groups if g.name}
-    return Recipe(
-        id=row["id"],
-        created_at=row["created_at"],
-        title=data["title"],
-        categories=category_items(data),
-        image=data.get("image"),
-        site_name=data.get("site_name"),
-        host=data.get("host"),
-        total_time=data.get("total_time"),
-        yields=data.get("yields"),
-        rating=data.get("ratings"),
-        ratings_count=data.get("ratings_count"),
-        description=data.get("description"),
-        author=author_item(data),
-        site=site_item(data),
-        prep_time=data.get("prep_time"),
-        cook_time=data.get("cook_time"),
-        canonical_url=data.get("canonical_url"),
-        ingredients_count=sum(len(g.ingredients) for g in ingredient_groups),
-        ingredient_groups=ingredient_groups,
-        instruction_groups=_instruction_groups(data, headings),
-    )
 
 
 @app.get("/health")
@@ -174,7 +103,7 @@ def get_recipe(recipe_id: int, conn: Conn) -> Recipe:
             status.HTTP_404_NOT_FOUND,
             {"code": "not_found", "message": "Receita não encontrada."},
         )
-    return _to_recipe(row)
+    return presenters.to_recipe(row)
 
 
 @app.post(
@@ -193,7 +122,7 @@ def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Reci
     existing = db.get_by_url(conn, url)
     if existing:
         response.status_code = status.HTTP_200_OK
-        return _to_recipe(existing)
+        return presenters.to_recipe(existing)
 
     try:
         data = scraper.scrape(url)
@@ -216,7 +145,7 @@ def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Reci
     existing = db.get_by_url(conn, source_url)
     if existing:
         response.status_code = status.HTTP_200_OK
-        return _to_recipe(existing)
+        return presenters.to_recipe(existing)
 
     recipe_id = db.insert_recipe(conn, source_url, data)
     if recipe_id is None:
@@ -227,7 +156,7 @@ def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Reci
         row = db.get_recipe(conn, recipe_id)
     if row is None:
         raise RuntimeError(f"recipe for {source_url} vanished right after being saved")
-    return _to_recipe(row)
+    return presenters.to_recipe(row)
 
 
 def run() -> None:
