@@ -24,6 +24,35 @@ def test_create_and_dedupe(client, sample, scrape_returns):
     assert client.get("/recipes").json()["count"] == 1
 
 
+def test_create_keeps_the_given_url_when_canonical_is_on_another_site(client, sample, scrape_returns):
+    """Epicurious copies point their canonical URL at Bon Appétit."""
+    other = "https://www.bonappetit.com/recipe/rice-krispies-treats"
+    scrape_returns(sample)
+    original_id = client.post("/recipes", json={"url": other}).json()["id"]
+
+    url = "https://www.epicurious.com/recipes/food/views/rice-krispies-treats"
+    scrape_returns(dict(sample, canonical_url=other))
+    r = client.post("/recipes", json={"url": url})
+    assert r.status_code == 201
+    assert r.json()["id"] != original_id
+
+    r2 = client.post("/recipes", json={"url": url})
+    assert r2.status_code == 200
+    assert r2.json()["id"] == r.json()["id"]
+    assert client.get("/recipes").json()["count"] == 2
+
+
+def test_create_uses_canonical_on_the_same_site(client, sample, scrape_returns):
+    canonical = "https://tudogostoso.com.br/receita/23-bolo-de-cenoura.html"
+    scrape_returns(dict(sample, canonical_url=canonical))
+    r = client.post("/recipes", json={"url": f"{URL}?utm_source=x"})
+    assert r.status_code == 201
+
+    r2 = client.post("/recipes", json={"url": canonical})
+    assert r2.status_code == 200
+    assert r2.json()["id"] == r.json()["id"]
+
+
 def test_create_when_another_request_saved_it_first(client, monkeypatch, sample, scrape_returns):
     """Two requests for the same URL: the other one inserts right before this one."""
     real_insert = db.insert_recipe

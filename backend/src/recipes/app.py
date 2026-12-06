@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 from typing import Annotated
+from urllib.parse import urlsplit
 
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
@@ -143,7 +144,7 @@ def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Reci
             },
         ) from exc
 
-    source_url = data.get("canonical_url") or url
+    source_url = _source_url(url, data.get("canonical_url"))
     existing = db.get_by_url(conn, source_url)
     if existing:
         response.status_code = status.HTTP_200_OK
@@ -160,6 +161,20 @@ def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Reci
     if row is None:
         raise RuntimeError(f"recipe for {source_url} vanished right after being saved")
     return presenters.to_recipe(row)
+
+
+def _site_host(url: str) -> str:
+    return (urlsplit(url).hostname or "").removeprefix("www.")
+
+
+def _source_url(url: str, canonical: str | None) -> str:
+    """The URL to save the recipe under: the page's canonical URL when it is on the
+    same site as ``url``, so tracking parameters and alternate paths collapse into one
+    recipe. A canonical on another site (Epicurious copies point at Bon Appétit) is
+    ignored, so the recipe stays with the site the user saved it from."""
+    if canonical and _site_host(canonical) == _site_host(url):
+        return canonical
+    return url
 
 
 def run() -> None:
