@@ -13,7 +13,7 @@ cd backend
 uv run recipes            # http://127.0.0.1:8000, docs at /docs
 ```
 
-Environment variables:
+Environment variables (read by `Settings` in `config.py`):
 
 - `RECIPES_DB`: path to the SQLite database (default `recipes.db`)
 - `HOST` / `PORT`: server address (default `127.0.0.1:8000`)
@@ -35,7 +35,11 @@ Environment variables:
 `message` is in Portuguese because the frontend shows it to the user:
 
 - `422 recipe_not_found`: the page has no recognizable recipe
-- `502 fetch_failed`: the page could not be downloaded
+- `502 fetch_failed`: the page could not be downloaded (after two retries for
+  connection errors and 429/5xx responses; the cause goes to the log)
+
+If two requests save the same URL at the same time, the second one gets `200`
+with the recipe the first one saved.
 
 ```sh
 curl -X POST localhost:8000/recipes -H 'content-type: application/json' \
@@ -80,8 +84,27 @@ uv run recipes-refresh        # all of them
 uv run recipes-refresh 3 7    # only some ids
 ```
 
-## Tests
+## Code layout
+
+| Module | Role |
+|---|---|
+| `app.py` | FastAPI routes |
+| `presenters.py` | Stored JSON → API responses (ingredient and instruction groups) |
+| `schemas.py` | Pydantic request/response models |
+| `db.py` | SQLite access, migrations and derived columns |
+| `scraper.py` | Download (with retries) and extraction; errors derive from `ScrapeError` |
+| `normalize.py` | Categories, authors, sites, slugs and search text |
+| `types.py` | Types shared by the modules above |
+| `config.py` | Settings from environment variables |
+| `refresh.py` | `recipes-refresh` CLI |
+
+## Tests and checks
 
 ```sh
-uv run pytest
+uv run pytest               # tests, one file per module; fixtures in tests/conftest.py
+uv run ruff check           # lint
+uv run ruff format          # formatting
+uv run mypy src             # type checking (strict)
 ```
+
+CI runs all four.

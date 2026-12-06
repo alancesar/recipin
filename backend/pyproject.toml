@@ -1,6 +1,6 @@
 [project]
 name = "recipes"
-version = "0.1.0"
+version = "0.2.0"
 description = "REST API that imports recipes from a URL and stores them in SQLite"
 readme = "README.md"
 authors = [
@@ -8,9 +8,13 @@ authors = [
 ]
 requires-python = ">=3.10"
 dependencies = [
+    "beautifulsoup4>=4.15.0",
     "fastapi>=0.162.5",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.15.0",
     "recipe-scrapers>=15.10.0",
     "requests>=2.32.5",
+    "urllib3>=2.8.0",
     "uvicorn[standard]>=0.54.0",
 ]
 
@@ -24,6 +28,27 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "httpx>=0.29.0",
+    "httpx2>=2.14.0",
+    "mypy>=2.4.1",
     "pytest>=9.2.0",
+    "ruff>=0.17.6",
 ]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.lint.isort]
+known-local-folder = ["conftest"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["recipe_scrapers.*"]
+ignore_missing_imports = true

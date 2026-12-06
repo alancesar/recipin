@@ -8,12 +8,14 @@ Useful after scraper improvements (e.g. ingredient and instruction sections):
 
 from __future__ import annotations
 
+import logging
 import sys
 
 from . import db, scraper
 
 
 def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     ids = {int(a) for a in (sys.argv[1:] if argv is None else argv)}
     db.init_db()
     conn = db.connect()
@@ -24,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             try:
                 data = scraper.scrape(url)
-            except (scraper.FetchError, scraper.NotARecipeError) as exc:
+            except scraper.ScrapeError as exc:
                 failures += 1
                 print(f"#{recipe_id} failed: {exc}", file=sys.stderr)
                 continue

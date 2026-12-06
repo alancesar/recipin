@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import html as html_lib
+import logging
 import re
+from typing import Any
 
 import requests
 from bs4 import BeautifulSoup
 from recipe_scrapers import scrape_html
 from recipe_scrapers._exceptions import RecipeScrapersExceptions
+from requests.adapters import HTTPAdapter
+from urllib3.util import Retry
+
+from .normalize import as_list, collapse_spaces
+from .types import RecipeData
 
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -16,26 +23,53 @@ USER_AGENT = (
 )
 
 
-class FetchError(Exception):
+logger = logging.getLogger(__name__)
+
+
+class ScrapeError(Exception):
+    """Base class for the errors of ``scrape``."""
+
+
+class FetchError(ScrapeError):
     """The page could not be downloaded."""
 
 
-class NotARecipeError(Exception):
+class NotARecipeError(ScrapeError):
     """The page has no recognizable recipe."""
 
 
+def _session() -> requests.Session:
+    """HTTP session that retries connection errors and transient statuses with backoff."""
+    retry = Retry(
+        total=2,
+        backoff_factor=0.5,
+        status_forcelist=(429, 500, 502, 503, 504),
+        allowed_methods=frozenset({"GET"}),
+        raise_on_status=False,
+    )
+    session = requests.Session()
+    session.headers["User-Agent"] = USER_AGENT
+    adapter = HTTPAdapter(max_retries=retry)
+    session.mount("http://", adapter)
+    session.mount("https://", adapter)
+    return session
+
+
+_SESSION = _session()
+
+
 def fetch_html(url: str, timeout: float) -> str:
-    response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=timeout)
+    response = _SESSION.get(url, timeout=timeout)
     response.raise_for_status()
     if response.encoding is None or response.encoding.lower() == "iso-8859-1":
         response.encoding = response.apparent_encoding
     return response.text
 
 
-def scrape(url: str, *, timeout: float = 15.0) -> dict:
+def scrape(url: str, *, timeout: float = 15.0) -> RecipeData:
     """Downloads the URL and returns the recipe JSON.
 
-    Raises ``FetchError`` or ``NotARecipeError``.
+    Raises ``FetchError`` or ``NotARecipeError`` (both ``ScrapeError``).
     """
     try:
         html = fetch_html(url, timeout)
@@ -44,18 +78,21 @@ def scrape(url: str, *, timeout: float = 15.0) -> dict:
 
     try:
         scraper = scrape_html(html, org_url=url, supported_only=False)
-        data = scraper.to_json()
+        data: RecipeData = scraper.to_json()  # type: ignore[no-untyped-call]
     except (RecipeScrapersExceptions, ValueError, AttributeError) as exc:
         raise NotARecipeError(str(exc)) from exc
 
     if not data.get("title") or not (data.get("ingredients") or data.get("instructions_list")):
         raise NotARecipeError("page without a title, ingredients or instructions")
 
-    schema = getattr(scraper.schema, "data", None) or {}
-    categories = [c.strip() for c in _as_list(schema.get("recipeCategory")) if isinstance(c, str) and c.strip()]
+    schema: dict[str, Any] = getattr(scraper.schema, "data", None) or {}
+    categories = [
+        c.strip() for c in as_list(schema.get("recipeCategory")) if isinstance(c, str) and c.strip()
+    ]
     if categories:
         data["categories"] = categories
     add_sections(data, schema, scraper.soup)
+    logger.debug("Scraped %s: %s", url, data["title"])
     return data
 
 
@@ -67,21 +104,14 @@ _TAG = re.compile(r"</?[a-zA-Z][^>]*>")
 
 def _clean_text(text: str) -> str:
     """JSON-LD text without HTML entities (``&#39;``, ``&nbsp;``), tags or repeated spaces."""
-    text = html_lib.unescape(_TAG.sub(" ", html_lib.unescape(text)))
-    return re.sub(r"\s+", " ", text).strip()
+    return collapse_spaces(html_lib.unescape(_TAG.sub(" ", html_lib.unescape(text))))
 
 
 def _norm(text: str) -> str:
     return _clean_text(text).casefold()
 
 
-def _as_list(value) -> list:
-    if value is None:
-        return []
-    return value if isinstance(value, list) else [value]
-
-
-def _step_texts(item) -> list[str]:
+def _step_texts(item: Any) -> list[str]:
     """Text of a HowToStep, either directly in ``text`` or nested in ``itemListElement``."""
     if isinstance(item, str):
         text = _clean_text(item)
@@ -91,7 +121,7 @@ def _step_texts(item) -> list[str]:
     if isinstance(item.get("text"), str) and _clean_text(item["text"]):
         return [_clean_text(item["text"])]
     texts: list[str] = []
-    for child in _as_list(item.get("itemListElement")):
+    for child in as_list(item.get("itemListElement")):
         texts.extend(_step_texts(child))
     return texts
 
@@ -99,14 +129,14 @@ def _step_texts(item) -> list[str]:
 _GENERIC_STEP_NAME = re.compile(r"^(passo|etapa|step)\s*\d+\s*[:.]?$", re.IGNORECASE)
 
 
-def _clean_heading(name) -> str | None:
+def _clean_heading(name: Any) -> str | None:
     """Section heading without trailing spaces or colon ("Massa:" → "Massa")."""
     if not isinstance(name, str):
         return None
     return _clean_text(name).rstrip(":").strip() or None
 
 
-def _step_heading(item: dict) -> str | None:
+def _step_heading(item: dict[str, Any]) -> str | None:
     """Name of a ``HowToStep`` that works as a section heading.
 
     TudoGostoso marks the first step of each section with a ``name`` ("Massa",
@@ -122,19 +152,19 @@ def _step_heading(item: dict) -> str | None:
     return name
 
 
-def schema_sections(schema: dict) -> list[dict]:
+def schema_sections(schema: dict[str, Any]) -> list[dict[str, Any]]:
     """Instruction sections from schema.org.
 
     Recognizes ``HowToSection`` and also a ``HowToStep`` with its own ``name``,
     which opens a section with that name. Returns ``[]`` when the recipe has no
     named section.
     """
-    sections: list[dict] = []
-    current: dict | None = None
-    for item in _as_list(schema.get("recipeInstructions")):
-        types = _as_list(item.get("@type")) if isinstance(item, dict) else []
+    sections: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
+    for item in as_list(schema.get("recipeInstructions")):
+        types = as_list(item.get("@type")) if isinstance(item, dict) else []
         if "HowToSection" in types:
-            steps = [t for child in _as_list(item.get("itemListElement")) for t in _step_texts(child)]
+            steps = [t for child in as_list(item.get("itemListElement")) for t in _step_texts(child)]
             name = _clean_heading(item.get("name"))
             if steps:
                 sections.append({"name": name, "steps": steps})
@@ -154,7 +184,7 @@ def schema_sections(schema: dict) -> list[dict]:
 HEADING_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "dt", "legend", "p", "span"}
 
 
-def group_ingredients(soup: BeautifulSoup, names: list[str], ingredients: list[str]) -> list[dict]:
+def group_ingredients(soup: BeautifulSoup, names: list[str], ingredients: list[str]) -> list[dict[str, Any]]:
     """Groups the ingredients by the section heading that precedes them in the HTML.
 
     Walks the page in order: a heading element whose text is a section name opens
@@ -162,7 +192,7 @@ def group_ingredients(soup: BeautifulSoup, names: list[str], ingredients: list[s
     group. Returns ``[]`` unless it can split at least two groups.
     """
     wanted = {_norm(n): n for n in names}
-    pending = {}
+    pending: dict[str, list[str]] = {}
     for ing in ingredients:
         pending.setdefault(_norm(ing), []).append(ing)
 
@@ -179,13 +209,13 @@ def group_ingredients(soup: BeautifulSoup, names: list[str], ingredients: list[s
     if len(groups) < 2:
         return []
     leftovers = [ing for items in pending.values() for ing in items]
-    result = [{"purpose": None, "ingredients": leftovers}] if leftovers else []
+    result: list[dict[str, Any]] = [{"purpose": None, "ingredients": leftovers}] if leftovers else []
     # Keeps the order of the instruction sections
     result += [{"purpose": n, "ingredients": groups[n]} for n in names if n in groups]
     return result
 
 
-def add_sections(data: dict, schema: dict, soup: BeautifulSoup | None) -> None:
+def add_sections(data: RecipeData, schema: dict[str, Any], soup: BeautifulSoup | None) -> None:
     """Adds ``instruction_sections`` and per-section ``ingredient_groups`` to ``data``."""
     sections = schema_sections(schema)
     if not sections:

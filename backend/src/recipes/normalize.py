@@ -4,15 +4,26 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from typing import Any
+
+from .types import NamedItem, RecipeData
+
+_SPACES = re.compile(r"\s+")
 
 
-def _as_list(value) -> list:
+def as_list(value: Any) -> list[Any]:
+    """``None`` → ``[]``, a list as is, anything else wrapped in a list."""
     if value is None:
         return []
     return value if isinstance(value, list) else [value]
 
 
-def categories_of(data: dict) -> list[str]:
+def collapse_spaces(text: str) -> str:
+    """Single spaces, trimmed."""
+    return _SPACES.sub(" ", text).strip()
+
+
+def categories_of(data: RecipeData) -> list[str]:
     """The recipe's categories, without duplicates, in their original order.
 
     Sources, from most to least reliable:
@@ -20,14 +31,14 @@ def categories_of(data: dict) -> list[str]:
     - ``category``: recipe-scrapers' string, which joins lists with commas
       ("Bebidas,Drinques" or even "Carnes,Carnes").
     """
-    raw = [c for c in _as_list(data.get("categories")) if isinstance(c, str)]
+    raw = [c for c in as_list(data.get("categories")) if isinstance(c, str)]
     if not raw and isinstance(data.get("category"), str):
         raw = data["category"].split(",")
 
     seen: set[str] = set()
     result: list[str] = []
-    for name in raw:
-        name = re.sub(r"\s+", " ", name).strip()
+    for item in raw:
+        name = collapse_spaces(item)
         key = name.casefold()
         if name and key not in seen:
             seen.add(key)
@@ -39,17 +50,17 @@ def fold(text: str) -> str:
     """Lowercase, no accents, single spaces: the basis for slugs and search."""
     decomposed = unicodedata.normalize("NFKD", text)
     plain = "".join(c for c in decomposed if not unicodedata.combining(c))
-    return re.sub(r"\s+", " ", plain).strip().casefold()
+    return collapse_spaces(plain).casefold()
 
 
 def slugify(text: str) -> str:
-    """"Bebidas para brindar" → "bebidas-para-brindar"; "Pães & Salgados" → "paes-salgados"."""
+    """URL-safe slug: "Bebidas para brindar" → "bebidas-para-brindar"; "Pães & Salgados" → "paes-salgados"."""
     return re.sub(r"[^a-z0-9]+", "-", fold(text)).strip("-")
 
 
-def category_items(data: dict) -> list[dict]:
+def category_items(data: RecipeData) -> list[NamedItem]:
     """Categories with slugs, as stored in the ``categories`` column and returned by the API."""
-    items: list[dict] = []
+    items: list[NamedItem] = []
     seen: set[str] = set()
     for name in categories_of(data):
         slug = slugify(name)
@@ -61,14 +72,14 @@ def category_items(data: dict) -> list[dict]:
 
 def _clean_name(name: str) -> str:
     """Collapses spaces and undoes ALL CAPS ("CLAUDIA KARAM" → "Claudia Karam")."""
-    name = re.sub(r"\s+", " ", name).strip()
+    name = collapse_spaces(name)
     letters = re.sub(r"[^\w]", "", name)
     if letters and letters.isupper() and len(letters) > 3:
         name = " ".join(w.capitalize() if w.isupper() else w for w in name.split(" "))
     return name
 
 
-def author_item(data: dict) -> dict | None:
+def author_item(data: RecipeData) -> NamedItem | None:
     """The recipe author with a slug. It may be a person or the site's own brand."""
     author = data.get("author")
     if isinstance(author, list):
@@ -80,13 +91,13 @@ def author_item(data: dict) -> dict | None:
     return {"name": name, "slug": slug} if slug else None
 
 
-def site_item(data: dict) -> dict | None:
+def site_item(data: RecipeData) -> NamedItem | None:
     """The source site. The name is ``site_name`` without its tagline ("Panelinha -
     Receitas que funcionam" → "Panelinha"); the slug comes from the domain, which is stable."""
-    host = (data.get("host") or "").strip().lower()
-    host = host.removeprefix("www.")
-    raw = data.get("site_name") if isinstance(data.get("site_name"), str) else ""
-    name = re.split(r"\s+[-|–—:]\s+", raw.strip())[0].strip() if raw.strip() else ""
+    host = str(data.get("host") or "").strip().lower().removeprefix("www.")
+    site_name = data.get("site_name")
+    raw = site_name.strip() if isinstance(site_name, str) else ""
+    name = re.split(r"\s+[-|\u2013\u2014:]\s+", raw)[0].strip() if raw else ""
     name = _clean_name(name) or host
     slug = slugify(host or name)
     return {"name": name, "slug": slug} if slug else None
