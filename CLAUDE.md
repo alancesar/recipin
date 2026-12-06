@@ -34,3 +34,4 @@ The design lives in Paper, in the file "ReciPin — App": https://app.paper.desi
 ## Conventions
 
 - One commit per logical change.
+- Every recipe used in tests (sample JSON, stored pages in `backend/tests/pages/`) must be credited in the "Recipes used in tests" table of the root `README.md`, with a link to the original, the site and how it is used. Add the row in the same change that adds the recipe.
