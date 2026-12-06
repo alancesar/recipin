@@ -6,7 +6,10 @@ SQLite como documentos JSON.
 
 ## Rodando
 
+Os comandos abaixo rodam a partir do diretório `backend/`.
+
 ```sh
+cd backend
 uv run receitas            # http://127.0.0.1:8000 — docs em /docs
 ```
 
