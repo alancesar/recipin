@@ -1,32 +1,26 @@
-# React + TypeScript + Vite
+# ReciPin frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Vite + React + TypeScript + Tailwind v4, with TanStack Query for data and
+react-router for routes. The interface text is in Brazilian Portuguese.
 
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+npm install
+npm run dev     # http://localhost:5173
+npm run build   # type check and production build
+npm run lint    # oxlint
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+The dev server proxies `/api` to the backend, `http://127.0.0.1:8000` by
+default. Set `API_PROXY_TARGET` to use another address.
+
+## Layout
+
+- `src/api/`: API client and types (mirroring `backend/src/recipes/schemas.py`).
+- `src/pages/`: library (`/`), all recipes (`/receitas`), recipe (`/receitas/:id`)
+  and the error state.
+- `src/components/`: shared UI (header, add recipe dialog/drawer, image, badges).
+- `src/lib/`: formatting helpers and hooks.
+- `src/index.css`: the Tailwind `@theme` tokens, taken from the Paper file.
+
+Routes and URL parameters (`categoria`, `autor`, `site`, `q`) are in Portuguese
+because they are part of the interface; the API uses the English names.
