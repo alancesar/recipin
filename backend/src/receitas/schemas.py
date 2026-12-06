@@ -12,7 +12,7 @@ class RecipeCreate(BaseModel):
 class RecipeSummary(BaseModel):
     id: int
     title: str
-    category: str | None = None
+    categories: list[str] = []
     image: str | None = None
     site_name: str | None = None
     host: str | None = None

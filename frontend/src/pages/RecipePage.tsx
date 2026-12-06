@@ -4,12 +4,12 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError, api } from '../api/client'
 import type { IngredientGroup, InstructionGroup, Recipe } from '../api/types'
+import { CategoryBadges } from '../components/CategoryBadges'
 import { RecipeImage } from '../components/RecipeImage'
 import { btn, cx } from '../components/ui'
 import { formatCount, formatHeading, formatMinutes, formatRating, formatYields, hostOf } from '../lib/format'
 import { useCheckedIngredients } from '../lib/useCheckedIngredients'
 import { ErrorState } from './ErrorState'
-import { CategoryBadge } from './Library'
 
 export function RecipePage() {
   const { id } = useParams()
@@ -73,11 +73,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
             </Link>
 
             <header className="flex flex-col gap-[10px] md:gap-[14px] md:pt-6">
-              {recipe.category && (
-                <div className="flex">
-                  <CategoryBadge>{recipe.category}</CategoryBadge>
-                </div>
-              )}
+              <CategoryBadges categories={recipe.categories} />
               <h1 className="font-serif text-[40px] leading-[42px] font-semibold tracking-tight text-black md:text-[64px] md:leading-[68px] xl:text-[80px] xl:leading-[80px] xl:tracking-[-0.03em]">
                 {recipe.title}
               </h1>

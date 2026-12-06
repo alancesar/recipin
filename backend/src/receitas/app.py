@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from contextlib import asynccontextmanager
@@ -11,6 +12,7 @@ from fastapi import Depends, FastAPI, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import db, scraper
+from .normalize import categories_of
 from .schemas import (
     ErrorResponse,
     IngredientGroup,
@@ -87,7 +89,7 @@ def _to_recipe(row: dict) -> Recipe:
         id=row["id"],
         created_at=row["created_at"],
         title=data["title"],
-        category=data.get("category"),
+        categories=categories_of(data),
         image=data.get("image"),
         site_name=data.get("site_name"),
         host=data.get("host"),
@@ -106,6 +108,11 @@ def _to_recipe(row: dict) -> Recipe:
     )
 
 
+def _to_summary(row: dict) -> RecipeSummary:
+    raw = {"category": row.pop("category"), "categories": json.loads(row.pop("categories") or "null")}
+    return RecipeSummary(**row, categories=categories_of(raw))
+
+
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok"}
@@ -113,7 +120,7 @@ def health() -> dict:
 
 @app.get("/recipes", response_model=RecipeList)
 def list_recipes(conn: Conn) -> RecipeList:
-    items = [RecipeSummary(**row) for row in db.list_recipes(conn)]
+    items = [_to_summary(row) for row in db.list_recipes(conn)]
     return RecipeList(count=len(items), items=items)
 
 

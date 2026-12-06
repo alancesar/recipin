@@ -46,7 +46,7 @@ def test_list_most_recent_first(client, monkeypatch):
     body = client.get("/recipes").json()
     assert body["count"] == 3
     assert [i["title"] for i in body["items"]] == ["Receita 2", "Receita 1", "Receita 0"]
-    assert set(body["items"][0]) >= {"id", "category", "image", "site_name", "total_time", "yields"}
+    assert set(body["items"][0]) >= {"id", "categories", "image", "site_name", "total_time", "yields"}
 
 
 def test_detail_groups(client, monkeypatch):
@@ -126,6 +126,7 @@ def test_recipe_with_sections(client, monkeypatch):
     body = client.post("/recipes", json={"url": PANELINHA_URL}).json()
 
     assert body["title"] == "Drinque de sidra com flor de laranja"
+    assert body["categories"] == ["Bebidas", "Drinques", "Happy hour", "Bebidas para brindar"]
     assert body["ingredient_groups"] == [
         {"name": "PARA O GELO DE LARANJA", "ingredients": ["2 laranjas-baía"]},
         {
@@ -150,3 +151,18 @@ def test_sections_without_html_headings_keep_single_ingredient_group(client, mon
 
     assert [g["name"] for g in body["ingredient_groups"]] == [None]
     assert [g["name"] for g in body["instruction_groups"]] == ["PARA O GELO DE LARANJA", "PARA O DRINQUE"]
+
+
+@pytest.mark.parametrize(
+    ("category", "expected"),
+    [
+        ("Bolos e tortas doces", ["Bolos e tortas doces"]),
+        ("Bebidas,Drinques, Happy hour", ["Bebidas", "Drinques", "Happy hour"]),
+        ("Carnes,Carnes", ["Carnes"]),
+        (None, []),
+    ],
+)
+def test_categories_from_joined_string(client, monkeypatch, category, expected):
+    monkeypatch.setattr(scraper, "scrape", fake_scrape(dict(SAMPLE, category=category)))
+    assert client.post("/recipes", json={"url": URL}).json()["categories"] == expected
+    assert client.get("/recipes").json()["items"][0]["categories"] == expected

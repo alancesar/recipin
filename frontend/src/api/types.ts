@@ -3,7 +3,7 @@
 export interface RecipeSummary {
   id: number
   title: string
-  category: string | null
+  categories: string[]
   image: string | null
   site_name: string | null
   host: string | null

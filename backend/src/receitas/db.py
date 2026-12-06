@@ -22,6 +22,7 @@ SUMMARY_COLUMNS = """
     created_at,
     json_extract(data, '$.title')         AS title,
     json_extract(data, '$.category')      AS category,
+    json_extract(data, '$.categories')    AS categories,
     json_extract(data, '$.image')         AS image,
     json_extract(data, '$.site_name')     AS site_name,
     json_extract(data, '$.host')          AS host,

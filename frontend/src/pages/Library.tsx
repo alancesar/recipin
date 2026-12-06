@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { RecipeSummary } from '../api/types'
 import { useAddRecipe } from '../components/AddRecipeContext'
+import { CategoryBadges } from '../components/CategoryBadges'
 import { RecipeImage } from '../components/RecipeImage'
 import { btn, cx } from '../components/ui'
 import { formatMinutes, formatRating, formatYields, isJustNow, plural } from '../lib/format'
@@ -107,11 +108,7 @@ function FeaturedCard({ recipe }: { recipe: RecipeSummary }) {
         </span>
       </RecipeImage>
       <div className="flex flex-col gap-1 md:gap-[6px]">
-        {recipe.category && (
-          <div className="hidden md:flex">
-            <CategoryBadge>{recipe.category}</CategoryBadge>
-          </div>
-        )}
+        <CategoryBadges categories={recipe.categories} className="hidden md:flex" />
         <h2 className="font-serif text-[26px] leading-[30px] font-semibold tracking-[-0.01em] text-black md:text-4xl md:leading-10 md:tracking-tight">
           {recipe.title}
         </h2>
@@ -137,14 +134,6 @@ function ListRow({ recipe }: { recipe: RecipeSummary }) {
       </div>
       <ChevronRight size={16} className="shrink-0 text-muted-foreground md:hidden" />
     </Link>
-  )
-}
-
-export function CategoryBadge({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="inline-flex h-6 items-center rounded-full bg-secondary px-[10px] text-xs leading-4 font-medium text-secondary-foreground">
-      {children}
-    </span>
   )
 }
 
