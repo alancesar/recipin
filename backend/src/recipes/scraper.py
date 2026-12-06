@@ -11,6 +11,8 @@ import requests
 from bs4 import BeautifulSoup
 from recipe_scrapers import scrape_html
 from recipe_scrapers._exceptions import RecipeScrapersExceptions
+from requests.adapters import HTTPAdapter
+from urllib3.util import Retry
 
 from .normalize import as_list, collapse_spaces
 from .types import RecipeData
@@ -36,8 +38,28 @@ class NotARecipeError(ScrapeError):
     """The page has no recognizable recipe."""
 
 
+def _session() -> requests.Session:
+    """HTTP session that retries connection errors and transient statuses with backoff."""
+    retry = Retry(
+        total=2,
+        backoff_factor=0.5,
+        status_forcelist=(429, 500, 502, 503, 504),
+        allowed_methods=frozenset({"GET"}),
+        raise_on_status=False,
+    )
+    session = requests.Session()
+    session.headers["User-Agent"] = USER_AGENT
+    adapter = HTTPAdapter(max_retries=retry)
+    session.mount("http://", adapter)
+    session.mount("https://", adapter)
+    return session
+
+
+_SESSION = _session()
+
+
 def fetch_html(url: str, timeout: float) -> str:
-    response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=timeout)
+    response = _SESSION.get(url, timeout=timeout)
     response.raise_for_status()
     if response.encoding is None or response.encoding.lower() == "iso-8859-1":
         response.encoding = response.apparent_encoding

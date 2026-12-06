@@ -425,3 +425,10 @@ def test_init_db_closes_its_connection(tmp_path, monkeypatch, use_db):
     for conn in opened:
         with pytest.raises(sqlite3.ProgrammingError):
             conn.execute("SELECT 1")
+
+
+def test_fetch_retries_transient_errors():
+    adapter = scraper._SESSION.get_adapter("https://example.com")
+    retry = adapter.max_retries
+    assert retry.total == 2
+    assert 503 in retry.status_forcelist
