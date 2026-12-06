@@ -6,6 +6,7 @@ import html as html_lib
 import logging
 import re
 from typing import Any, NamedTuple
+from urllib.parse import urlsplit
 
 import requests
 from bs4 import BeautifulSoup
@@ -110,9 +111,30 @@ def parse(html: str, url: str) -> RecipeData:
     ]
     if categories:
         data["categories"] = categories
+    data["image"] = valid_image(data.get("image"))
     add_sections(data, schema, scraper.soup)
     logger.debug("Scraped %s: %s", url, data["title"])
     return data
+
+
+_PLACEHOLDER_SEGMENTS = {"", "none", "null", "undefined"}
+
+
+def valid_image(value: Any) -> str | None:
+    """The image URL, or ``None`` when it can't be an image.
+
+    Some sites publish ``og:image`` as the string "None", which recipe-scrapers
+    resolves against the page into ``https://site/path/None``.
+    """
+    if not isinstance(value, str):
+        return None
+    url: str = value.strip()
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return None
+    if parts.path.rstrip("/").rsplit("/", 1)[-1].casefold() in _PLACEHOLDER_SEGMENTS:
+        return None
+    return url
 
 
 # --- Recipes split into sections ("Para a massa", "Para a cobertura"...) ---
