@@ -62,3 +62,4 @@ belong to their authors.
 | [Drinque de sidra com flor de laranja](https://panelinha.com.br/receita/drinque-de-sidra-com-flor-de-laranja) | Panelinha | JSON-LD (`backend/sample-2.json`) and stored page (`backend/tests/pages/`) |
 | [Panqueca de carne moída](https://www.tudogostoso.com.br/receita/760-panqueca-de-carne-moida.html) | TudoGostoso | Stored page (`backend/tests/pages/`) |
 | [Panceta crocante na air fryer](https://receitas.globo.com/receitas-da-tv/mais-voce/panceta-crocante-na-air-fryer.ghtml) | Receitas Globo (Mais Você) | Stored page (`backend/tests/pages/`) |
+| [Torta doce de abóbora](https://anamariabraga.globo.com/receita/torta-doce-de-abobora/) | Ana Maria Braga | Stored page (`backend/tests/pages/`) |
