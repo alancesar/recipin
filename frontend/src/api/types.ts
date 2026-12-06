@@ -1,0 +1,41 @@
+// Espelha backend/src/receitas/schemas.py
+
+export interface RecipeSummary {
+  id: number
+  title: string
+  category: string | null
+  image: string | null
+  site_name: string | null
+  host: string | null
+  total_time: number | null
+  yields: string | null
+  rating: number | null
+  ratings_count: number | null
+  created_at: string
+}
+
+export interface RecipeList {
+  count: number
+  items: RecipeSummary[]
+}
+
+export interface IngredientGroup {
+  name: string | null
+  ingredients: string[]
+}
+
+export interface InstructionGroup {
+  name: string | null
+  steps: string[]
+}
+
+export interface Recipe extends RecipeSummary {
+  description: string | null
+  author: string | null
+  prep_time: number | null
+  cook_time: number | null
+  canonical_url: string | null
+  ingredients_count: number
+  ingredient_groups: IngredientGroup[]
+  instruction_groups: InstructionGroup[]
+}

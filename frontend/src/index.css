@@ -1,0 +1,61 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/fraunces';
+
+/* Tokens do arquivo Paper "Receitas — App" */
+@theme {
+  --color-background: #ffffff;
+  --color-foreground: #1b1e16;
+  --color-muted: #f5f3ec;
+  --color-muted-foreground: #5f6356;
+  --color-border: #e3e0d5;
+  --color-input: #d9d5c7;
+  --color-primary: #44572b;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #ecefe2;
+  --color-secondary-foreground: #2e3b1c;
+  --color-ring: #8a9a6e;
+  --color-rating: #c98a1b;
+  --color-destructive: #b4382a;
+  --color-destructive-muted: #fbeeec;
+  --color-scrim: #1b1e1673;
+
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-serif: 'Fraunces Variable', Georgia, serif;
+
+  --tracking-tight: -0.02em;
+  --tracking-wide: 0.08em;
+  --leading-lg: 28px;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  --container-6xl: 1152px;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-synthesis: none;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}
+
+@keyframes shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+@utility skeleton {
+  background: linear-gradient(90deg, var(--color-muted) 30%, #ebe8de 50%, var(--color-muted) 70%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
