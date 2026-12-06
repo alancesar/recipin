@@ -1,0 +1,76 @@
+{
+  "url": "https://panelinha.com.br/receita/drinque-de-sidra-com-flor-de-laranja",
+  "recipe": {
+    "author": "Panelinha",
+    "canonical_url": "https://panelinha.com.br/receita/drinque-de-sidra-com-flor-de-laranja",
+    "category": "Bebidas,Drinques,Happy hour,Bebidas para brindar",
+    "cuisine": "Contemporânea,Sem Glúten,Sem Lactose,Natal",
+    "description": "A laranja vai para o freezer e se transforma em um gelo aromatizado lindíssimo. Junto com a sidra, vira um drinque simples, refrescante e que faz bonito à mesa. Perfeito para o Ano-Novo ou para um brunch.",
+    "host": "panelinha.com.br",
+    "image": "https://i.panelinha.com.br/i1/bk-9328-blog-ayu2368.webp",
+    "ingredient_groups": [
+      {
+        "purpose": "PARA O GELO DE LARANJA",
+        "ingredients": [
+          "2 laranjas-baía"
+        ]
+      },
+      {
+        "purpose": "PARA O DRINQUE",
+        "ingredients": [
+          "1 garrafa de sidra bem gelada (660 ml)",
+          "5 cubos do gelo de laranja"
+        ]
+      }
+    ],
+    "ingredients": [
+      "2 laranjas-baía",
+      "1 garrafa de sidra bem gelada (660 ml)",
+      "5 cubos do gelo de laranja"
+    ],
+    "instructions": "PARA O GELO DE LARANJA\nSepare uma fôrma para gelo com capacidade de 30 ml por cubinho.\nLave e seque bem as laranjas-baía. Corte uma laranja ao meio no sentido do comprimento e reserve uma das metades para a decoração. Esprema o caldo do restante das laranjas e coe numa peneira — no total, você vai espremer o caldo de 1½ laranja.\nCorte e descarte as pontas da metade reservada da laranja e fatie em meias-luas finas de no máximo 0,5 cm de espessura.\nEnrole uma fatia de laranja sobre ela mesma, deixando a parte da casca para cima e formando o miolo de uma flor. Enrole outra fatia de laranja ao redor do miolo, formando uma pétala, e coloque numa cavidade da fôrma de gelo. Repita o processo com o restante das fatias.\nPreencha as cavidades da fôrma de gelo com o caldo de laranja e leve ao freezer por, no mínimo, 3 horas, ou até congelar completamente (se preferir, prepare no dia anterior).\nPARA O DRINQUE\nLeve o espumante para a geladeira por pelo menos 3 horas antes de servir (se preferir, coloque a garrafa numa champanheira com um pouco de água e gelo por 30 minutos).\nNa hora de servir, coloque o gelo de laranja nas taças de champanhe e complete com a sidra, inclinando levemente a taça para não espumar demais. Brinde a seguir.",
+    "instructions_list": [
+      "PARA O GELO DE LARANJA",
+      "Separe uma fôrma para gelo com capacidade de 30 ml por cubinho.",
+      "Lave e seque bem as laranjas-baía. Corte uma laranja ao meio no sentido do comprimento e reserve uma das metades para a decoração. Esprema o caldo do restante das laranjas e coe numa peneira — no total, você vai espremer o caldo de 1½ laranja.",
+      "Corte e descarte as pontas da metade reservada da laranja e fatie em meias-luas finas de no máximo 0,5 cm de espessura.",
+      "Enrole uma fatia de laranja sobre ela mesma, deixando a parte da casca para cima e formando o miolo de uma flor. Enrole outra fatia de laranja ao redor do miolo, formando uma pétala, e coloque numa cavidade da fôrma de gelo. Repita o processo com o restante das fatias.",
+      "Preencha as cavidades da fôrma de gelo com o caldo de laranja e leve ao freezer por, no mínimo, 3 horas, ou até congelar completamente (se preferir, prepare no dia anterior).",
+      "PARA O DRINQUE",
+      "Leve o espumante para a geladeira por pelo menos 3 horas antes de servir (se preferir, coloque a garrafa numa champanheira com um pouco de água e gelo por 30 minutos).",
+      "Na hora de servir, coloque o gelo de laranja nas taças de champanhe e complete com a sidra, inclinando levemente a taça para não espumar demais. Brinde a seguir."
+    ],
+    "language": "pt-br",
+    "notes": [],
+    "nutrients": {},
+    "site_name": "Panelinha - Receitas que funcionam",
+    "title": "Drinque de sidra com flor de laranja",
+    "total_time": 120,
+    "yields": "5 servings",
+    "categories": [
+      "Bebidas",
+      "Drinques",
+      "Happy hour",
+      "Bebidas para brindar"
+    ],
+    "instruction_sections": [
+      {
+        "name": "PARA O GELO DE LARANJA",
+        "steps": [
+          "Separe uma fôrma para gelo com capacidade de 30 ml por cubinho.",
+          "Lave e seque bem as laranjas-baía. Corte uma laranja ao meio no sentido do comprimento e reserve uma das metades para a decoração. Esprema o caldo do restante das laranjas e coe numa peneira — no total, você vai espremer o caldo de 1½ laranja.",
+          "Corte e descarte as pontas da metade reservada da laranja e fatie em meias-luas finas de no máximo 0,5 cm de espessura.",
+          "Enrole uma fatia de laranja sobre ela mesma, deixando a parte da casca para cima e formando o miolo de uma flor. Enrole outra fatia de laranja ao redor do miolo, formando uma pétala, e coloque numa cavidade da fôrma de gelo. Repita o processo com o restante das fatias.",
+          "Preencha as cavidades da fôrma de gelo com o caldo de laranja e leve ao freezer por, no mínimo, 3 horas, ou até congelar completamente (se preferir, prepare no dia anterior)."
+        ]
+      },
+      {
+        "name": "PARA O DRINQUE",
+        "steps": [
+          "Leve o espumante para a geladeira por pelo menos 3 horas antes de servir (se preferir, coloque a garrafa numa champanheira com um pouco de água e gelo por 30 minutos).",
+          "Na hora de servir, coloque o gelo de laranja nas taças de champanhe e complete com a sidra, inclinando levemente a taça para não espumar demais. Brinde a seguir."
+        ]
+      }
+    ]
+  }
+}
