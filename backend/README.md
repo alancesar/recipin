@@ -23,9 +23,10 @@ Variáveis de ambiente:
 
 | Método | Rota | Uso |
 |---|---|---|
-| `GET` | `/recipes` | Biblioteca: `{count, items}`, mais recentes primeiro |
+| `GET` | `/recipes` | Biblioteca: `{count, items}`, mais recentes primeiro. Filtro: `?category=<slug>` |
 | `POST` | `/recipes` | Importa `{ "url": "..." }`. `201` nova, `200` se já existia |
 | `GET` | `/recipes/{id}` | Receita completa, com ingredientes e preparo agrupados |
+| `GET` | `/categories` | Categorias em uso: `[{name, slug, count}]` |
 | `GET` | `/health` | Healthcheck |
 
 Erros do `POST /recipes` vêm como `{"detail": {"code", "message"}}`:
@@ -42,8 +43,17 @@ curl localhost:8000/recipes/1
 
 ## Banco
 
-Tabela `recipes(id, source_url UNIQUE, data JSON, created_at)`. O JSON completo
-do scraper fica em `data`; os agrupamentos da tela são derivados na leitura.
+Tabela `recipes(id, source_url UNIQUE, data JSON, created_at, ...)`. O JSON
+completo do scraper fica em `data`; os agrupamentos da tela são derivados na
+leitura.
+
+As demais colunas são derivadas de `data` e normalizadas para busca
+(`DERIVED_COLUMNS` em `db.py`). São regravadas a cada insert/update e, em bancos
+antigos, criadas e preenchidas ao iniciar a API:
+
+- `categories`: JSON `[{name, slug}]`. As categorias vêm do `recipeCategory` do
+  JSON-LD ou da string `category` do recipe-scrapers (que junta listas com
+  vírgula), sem repetições. O slug é sem acentos e com hífens (`paes-salgados`).
 
 ```sh
 sqlite3 receitas.db "select id, json_extract(data, '$.title') from recipes"

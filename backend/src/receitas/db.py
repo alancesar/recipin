@@ -5,7 +5,10 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-from collections.abc import Iterator
+from collections import Counter
+from collections.abc import Callable, Iterator
+
+from .normalize import category_items
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS recipes (
@@ -17,12 +20,18 @@ CREATE TABLE IF NOT EXISTS recipes (
 CREATE INDEX IF NOT EXISTS recipes_created_at ON recipes (created_at DESC);
 """
 
+# Colunas derivadas do JSON, normalizadas para busca. São criadas e preenchidas
+# por ``init_db`` em bancos antigos e regravadas a cada insert/update.
+DERIVED_COLUMNS: dict[str, Callable[[dict], str]] = {
+    # [{"name": "Bebidas", "slug": "bebidas"}, ...]
+    "categories": lambda data: json.dumps(category_items(data), ensure_ascii=False),
+}
+
 SUMMARY_COLUMNS = """
     id,
     created_at,
+    categories,
     json_extract(data, '$.title')         AS title,
-    json_extract(data, '$.category')      AS category,
-    json_extract(data, '$.categories')    AS categories,
     json_extract(data, '$.image')         AS image,
     json_extract(data, '$.site_name')     AS site_name,
     json_extract(data, '$.host')          AS host,
@@ -55,6 +64,27 @@ def get_connection() -> Iterator[sqlite3.Connection]:
 def init_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
+        _migrate(conn)
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(recipes)")}
+    for column in DERIVED_COLUMNS:
+        if column not in existing:
+            conn.execute(f"ALTER TABLE recipes ADD COLUMN {column} TEXT")
+    missing = " OR ".join(f"{c} IS NULL" for c in DERIVED_COLUMNS)
+    for row in conn.execute(f"SELECT id, data FROM recipes WHERE {missing}").fetchall():
+        _write_derived(conn, row["id"], json.loads(row["data"]))
+
+
+def _derived(data: dict) -> dict[str, str]:
+    return {column: derive(data) for column, derive in DERIVED_COLUMNS.items()}
+
+
+def _write_derived(conn: sqlite3.Connection, recipe_id: int, data: dict) -> None:
+    values = _derived(data)
+    assignments = ", ".join(f"{c} = :{c}" for c in values)
+    conn.execute(f"UPDATE recipes SET {assignments} WHERE id = :id", {**values, "id": recipe_id})
 
 
 def _row_to_recipe(row: sqlite3.Row) -> dict:
@@ -62,11 +92,15 @@ def _row_to_recipe(row: sqlite3.Row) -> dict:
 
 
 def insert_recipe(conn: sqlite3.Connection, source_url: str, data: dict) -> int:
+    values = {
+        "source_url": source_url,
+        "data": json.dumps(data, ensure_ascii=False, default=str),
+        **_derived(data),
+    }
+    columns = ", ".join(values)
+    placeholders = ", ".join(f":{c}" for c in values)
     with conn:
-        cur = conn.execute(
-            "INSERT INTO recipes (source_url, data) VALUES (?, ?)",
-            (source_url, json.dumps(data, ensure_ascii=False, default=str)),
-        )
+        cur = conn.execute(f"INSERT INTO recipes ({columns}) VALUES ({placeholders})", values)
     return cur.lastrowid
 
 
@@ -76,6 +110,7 @@ def update_recipe(conn: sqlite3.Connection, recipe_id: int, data: dict) -> None:
             "UPDATE recipes SET data = ? WHERE id = ?",
             (json.dumps(data, ensure_ascii=False, default=str), recipe_id),
         )
+        _write_derived(conn, recipe_id, data)
 
 
 def all_sources(conn: sqlite3.Connection) -> list[tuple[int, str]]:
@@ -98,8 +133,36 @@ def get_by_url(conn: sqlite3.Connection, *urls: str) -> dict | None:
     return _row_to_recipe(row) if row else None
 
 
-def list_recipes(conn: sqlite3.Connection) -> list[dict]:
+def list_recipes(conn: sqlite3.Connection, *, category: str | None = None) -> list[dict]:
+    where: list[str] = []
+    params: dict[str, str] = {}
+    if category:
+        where.append(
+            "EXISTS (SELECT 1 FROM json_each(recipes.categories)"
+            " WHERE json_extract(value, '$.slug') = :category)"
+        )
+        params["category"] = category
+    clause = f"WHERE {' AND '.join(where)}" if where else ""
     rows = conn.execute(
-        f"SELECT {SUMMARY_COLUMNS} FROM recipes ORDER BY created_at DESC, id DESC"
+        f"SELECT {SUMMARY_COLUMNS} FROM recipes {clause} ORDER BY created_at DESC, id DESC",
+        params,
     ).fetchall()
-    return [dict(row) for row in rows]
+    return [{**dict(row), "categories": json.loads(row["categories"])} for row in rows]
+
+
+def list_categories(conn: sqlite3.Connection) -> list[dict]:
+    """Categorias em uso, com a grafia mais comum e o número de receitas."""
+    rows = conn.execute(
+        "SELECT recipes.id, json_extract(value, '$.slug') AS slug, json_extract(value, '$.name') AS name"
+        " FROM recipes, json_each(recipes.categories)"
+    ).fetchall()
+    names: dict[str, Counter] = {}
+    recipes: dict[str, set[int]] = {}
+    for row in rows:
+        names.setdefault(row["slug"], Counter())[row["name"]] += 1
+        recipes.setdefault(row["slug"], set()).add(row["id"])
+    result = [
+        {"slug": slug, "name": names[slug].most_common(1)[0][0], "count": len(ids)}
+        for slug, ids in recipes.items()
+    ]
+    return sorted(result, key=lambda c: (-c["count"], c["name"].casefold()))

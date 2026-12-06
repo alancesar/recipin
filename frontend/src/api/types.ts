@@ -1,9 +1,18 @@
 // Espelha backend/src/receitas/schemas.py
 
+export interface Category {
+  name: string
+  slug: string
+}
+
+export interface CategoryCount extends Category {
+  count: number
+}
+
 export interface RecipeSummary {
   id: number
   title: string
-  categories: string[]
+  categories: Category[]
   image: string | null
   site_name: string | null
   host: string | null

@@ -1,4 +1,4 @@
-import type { Recipe, RecipeList } from './types'
+import type { CategoryCount, Recipe, RecipeList } from './types'
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api'
 
@@ -47,7 +47,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  listRecipes: () => request<RecipeList>('/recipes'),
+  listRecipes: (filters: { category?: string } = {}) => {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
+    const qs = params.toString()
+    return request<RecipeList>(`/recipes${qs ? `?${qs}` : ''}`)
+  },
+  listCategories: () => request<CategoryCount[]>('/categories'),
   getRecipe: (id: number | string) => request<Recipe>(`/recipes/${id}`),
   createRecipe: (url: string) =>
     request<Recipe>('/recipes', { method: 'POST', body: JSON.stringify({ url }) }),

@@ -13,7 +13,7 @@ import { ErrorState } from './ErrorState'
 export function Library() {
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['recipes'],
-    queryFn: api.listRecipes,
+    queryFn: () => api.listRecipes(),
   })
 
   if (isPending) return <LibrarySkeleton />

@@ -9,10 +9,19 @@ class RecipeCreate(BaseModel):
     url: HttpUrl
 
 
+class Category(BaseModel):
+    name: str
+    slug: str
+
+
+class CategoryCount(Category):
+    count: int
+
+
 class RecipeSummary(BaseModel):
     id: int
     title: str
-    categories: list[str] = []
+    categories: list[Category] = []
     image: str | None = None
     site_name: str | None = None
     host: str | None = None

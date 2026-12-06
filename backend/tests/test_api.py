@@ -126,7 +126,7 @@ def test_recipe_with_sections(client, monkeypatch):
     body = client.post("/recipes", json={"url": PANELINHA_URL}).json()
 
     assert body["title"] == "Drinque de sidra com flor de laranja"
-    assert body["categories"] == ["Bebidas", "Drinques", "Happy hour", "Bebidas para brindar"]
+    assert [c["name"] for c in body["categories"]] == ["Bebidas", "Drinques", "Happy hour", "Bebidas para brindar"]
     assert body["ingredient_groups"] == [
         {"name": "PARA O GELO DE LARANJA", "ingredients": ["2 laranjas-baía"]},
         {
@@ -164,5 +164,58 @@ def test_sections_without_html_headings_keep_single_ingredient_group(client, mon
 )
 def test_categories_from_joined_string(client, monkeypatch, category, expected):
     monkeypatch.setattr(scraper, "scrape", fake_scrape(dict(SAMPLE, category=category)))
-    assert client.post("/recipes", json={"url": URL}).json()["categories"] == expected
-    assert client.get("/recipes").json()["items"][0]["categories"] == expected
+    names = lambda cats: [c["name"] for c in cats]  # noqa: E731
+    assert names(client.post("/recipes", json={"url": URL}).json()["categories"]) == expected
+    assert names(client.get("/recipes").json()["items"][0]["categories"]) == expected
+
+
+def add(client, monkeypatch, n: int, **fields) -> int:
+    data = dict(SAMPLE, canonical_url=f"https://x.com/{n}", **fields)
+    monkeypatch.setattr(scraper, "scrape", fake_scrape(data))
+    return client.post("/recipes", json={"url": f"https://x.com/{n}"}).json()["id"]
+
+
+def test_filter_by_category(client, monkeypatch):
+    add(client, monkeypatch, 1, title="Bolo", category="Bolos e tortas doces")
+    add(client, monkeypatch, 2, title="Pão de queijo", category="Pães & Salgados,Lanches")
+    add(client, monkeypatch, 3, title="Coxinha", category="Lanches")
+
+    def titles(slug):
+        return [i["title"] for i in client.get("/recipes", params={"category": slug}).json()["items"]]
+
+    assert titles("lanches") == ["Coxinha", "Pão de queijo"]
+    assert titles("paes-salgados") == ["Pão de queijo"]
+    assert titles("Bolos e tortas doces") == ["Bolo"]  # o nome também é aceito
+    assert titles("inexistente") == []
+
+    assert client.get("/recipes/2").json()["categories"] == [
+        {"name": "Pães & Salgados", "slug": "paes-salgados"},
+        {"name": "Lanches", "slug": "lanches"},
+    ]
+    assert client.get("/categories").json() == [
+        {"name": "Lanches", "slug": "lanches", "count": 2},
+        {"name": "Bolos e tortas doces", "slug": "bolos-e-tortas-doces", "count": 1},
+        {"name": "Pães & Salgados", "slug": "paes-salgados", "count": 1},
+    ]
+
+
+def test_migrates_old_database(tmp_path, monkeypatch):
+    """Bancos criados antes das colunas derivadas ganham as colunas preenchidas."""
+    import sqlite3
+
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.executescript(
+        "CREATE TABLE recipes (id INTEGER PRIMARY KEY AUTOINCREMENT, source_url TEXT NOT NULL UNIQUE,"
+        " data TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')));"
+    )
+    old.execute(
+        "INSERT INTO recipes (source_url, data) VALUES (?, ?)",
+        (URL, json.dumps(dict(SAMPLE, category="Carnes,Carnes"))),
+    )
+    old.commit()
+    old.close()
+
+    monkeypatch.setenv("RECEITAS_DB", str(path))
+    with TestClient(app) as c:
+        assert c.get("/recipes", params={"category": "carnes"}).json()["count"] == 1

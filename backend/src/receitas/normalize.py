@@ -33,3 +33,27 @@ def categories_of(data: dict) -> list[str]:
             seen.add(key)
             result.append(name)
     return result
+
+
+def fold(text: str) -> str:
+    """Minúsculas, sem acentos e com espaços simples: base para slugs e buscas."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    plain = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", plain).strip().casefold()
+
+
+def slugify(text: str) -> str:
+    """"Bebidas para brindar" → "bebidas-para-brindar"; "Pães & Salgados" → "paes-salgados"."""
+    return re.sub(r"[^a-z0-9]+", "-", fold(text)).strip("-")
+
+
+def category_items(data: dict) -> list[dict]:
+    """Categorias com slug, como ficam na coluna ``categories`` e na API."""
+    items: list[dict] = []
+    seen: set[str] = set()
+    for name in categories_of(data):
+        slug = slugify(name)
+        if slug and slug not in seen:
+            seen.add(slug)
+            items.append({"name": name, "slug": slug})
+    return items

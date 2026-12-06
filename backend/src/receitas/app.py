@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-import json
 import os
 import sqlite3
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import db, scraper
-from .normalize import categories_of
+from .normalize import category_items, slugify
 from .schemas import (
+    CategoryCount,
     ErrorResponse,
     IngredientGroup,
     InstructionGroup,
@@ -89,7 +89,7 @@ def _to_recipe(row: dict) -> Recipe:
         id=row["id"],
         created_at=row["created_at"],
         title=data["title"],
-        categories=categories_of(data),
+        categories=category_items(data),
         image=data.get("image"),
         site_name=data.get("site_name"),
         host=data.get("host"),
@@ -108,20 +108,27 @@ def _to_recipe(row: dict) -> Recipe:
     )
 
 
-def _to_summary(row: dict) -> RecipeSummary:
-    raw = {"category": row.pop("category"), "categories": json.loads(row.pop("categories") or "null")}
-    return RecipeSummary(**row, categories=categories_of(raw))
-
-
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok"}
 
 
 @app.get("/recipes", response_model=RecipeList)
-def list_recipes(conn: Conn) -> RecipeList:
-    items = [_to_summary(row) for row in db.list_recipes(conn)]
+def list_recipes(
+    conn: Conn,
+    category: Annotated[
+        str | None, Query(description="Slug de uma categoria, ex.: `bolos-e-tortas-doces`")
+    ] = None,
+) -> RecipeList:
+    rows = db.list_recipes(conn, category=slugify(category) if category else None)
+    items = [RecipeSummary(**row) for row in rows]
     return RecipeList(count=len(items), items=items)
+
+
+@app.get("/categories", response_model=list[CategoryCount])
+def list_categories(conn: Conn) -> list[CategoryCount]:
+    """Categorias em uso na biblioteca, das mais frequentes para as menos."""
+    return [CategoryCount(**c) for c in db.list_categories(conn)]
 
 
 @app.get(
