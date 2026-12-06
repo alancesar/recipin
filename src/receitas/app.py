@@ -1,0 +1,176 @@
+"""Serviço REST da biblioteca de receitas."""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from contextlib import asynccontextmanager
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException, Response, status
+from fastapi.middleware.cors import CORSMiddleware
+
+from . import db, scraper
+from .schemas import (
+    ErrorResponse,
+    IngredientGroup,
+    InstructionGroup,
+    Recipe,
+    RecipeCreate,
+    RecipeList,
+    RecipeSummary,
+)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    db.init_db()
+    yield
+
+
+app = FastAPI(title="Receitas", version="0.2.0", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=os.environ.get("RECEITAS_CORS_ORIGINS", "*").split(","),
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+Conn = Annotated[sqlite3.Connection, Depends(db.get_connection)]
+
+
+def _ingredient_groups(data: dict) -> list[IngredientGroup]:
+    groups = [
+        IngredientGroup(name=g.get("purpose"), ingredients=g.get("ingredients") or [])
+        for g in data.get("ingredient_groups") or []
+        if g.get("ingredients")
+    ]
+    if not groups and data.get("ingredients"):
+        groups = [IngredientGroup(name=None, ingredients=data["ingredients"])]
+    return groups
+
+
+def _instruction_groups(data: dict, headings: set[str]) -> list[InstructionGroup]:
+    """Separa ``instructions_list`` usando os nomes dos grupos de ingredientes como cabeçalhos."""
+    groups: list[InstructionGroup] = []
+    current: InstructionGroup | None = None
+    for item in data.get("instructions_list") or []:
+        text = item.strip()
+        if not text:
+            continue
+        if text in headings:
+            current = InstructionGroup(name=text, steps=[])
+            groups.append(current)
+            continue
+        if current is None:
+            current = InstructionGroup(name=None, steps=[])
+            groups.append(current)
+        current.steps.append(text)
+    return [g for g in groups if g.steps]
+
+
+def _to_recipe(row: dict) -> Recipe:
+    data = row["data"]
+    ingredient_groups = _ingredient_groups(data)
+    headings = {g.name for g in ingredient_groups if g.name}
+    return Recipe(
+        id=row["id"],
+        created_at=row["created_at"],
+        title=data["title"],
+        category=data.get("category"),
+        image=data.get("image"),
+        site_name=data.get("site_name"),
+        host=data.get("host"),
+        total_time=data.get("total_time"),
+        yields=data.get("yields"),
+        rating=data.get("ratings"),
+        ratings_count=data.get("ratings_count"),
+        description=data.get("description"),
+        author=data.get("author"),
+        prep_time=data.get("prep_time"),
+        cook_time=data.get("cook_time"),
+        canonical_url=data.get("canonical_url"),
+        ingredients_count=sum(len(g.ingredients) for g in ingredient_groups),
+        ingredient_groups=ingredient_groups,
+        instruction_groups=_instruction_groups(data, headings),
+    )
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.get("/recipes", response_model=RecipeList)
+def list_recipes(conn: Conn) -> RecipeList:
+    items = [RecipeSummary(**row) for row in db.list_recipes(conn)]
+    return RecipeList(count=len(items), items=items)
+
+
+@app.get(
+    "/recipes/{recipe_id}",
+    response_model=Recipe,
+    responses={404: {"model": ErrorResponse}},
+)
+def get_recipe(recipe_id: int, conn: Conn) -> Recipe:
+    row = db.get_recipe(conn, recipe_id)
+    if row is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            {"code": "not_found", "message": "Receita não encontrada."},
+        )
+    return _to_recipe(row)
+
+
+@app.post(
+    "/recipes",
+    response_model=Recipe,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        200: {"model": Recipe, "description": "A receita já estava na biblioteca"},
+        422: {"model": ErrorResponse},
+        502: {"model": ErrorResponse},
+    },
+)
+def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Recipe:
+    url = str(payload.url)
+
+    existing = db.get_by_url(conn, url)
+    if existing:
+        response.status_code = status.HTTP_200_OK
+        return _to_recipe(existing)
+
+    try:
+        data = scraper.scrape(url)
+    except scraper.FetchError as exc:
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            {"code": "fetch_failed", "message": f"Não foi possível abrir o link: {exc}"},
+        ) from exc
+    except scraper.NotARecipeError as exc:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            {
+                "code": "recipe_not_found",
+                "message": "Não encontramos uma receita nessa página.",
+            },
+        ) from exc
+
+    source_url = data.get("canonical_url") or url
+    existing = db.get_by_url(conn, source_url)
+    if existing:
+        response.status_code = status.HTTP_200_OK
+        return _to_recipe(existing)
+
+    recipe_id = db.insert_recipe(conn, source_url, data)
+    return _to_recipe(db.get_recipe(conn, recipe_id))
+
+
+def run() -> None:
+    import uvicorn
+
+    uvicorn.run(
+        "receitas.app:app",
+        host=os.environ.get("HOST", "127.0.0.1"),
+        port=int(os.environ.get("PORT", "8000")),
+    )
