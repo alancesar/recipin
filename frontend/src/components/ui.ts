@@ -1,4 +1,4 @@
-// Classes dos botões do design system (Button / default, outline)
+// Button classes from the design system (Button / default, outline)
 export const btn = {
   primary:
     'inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm leading-[18px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-primary/55',

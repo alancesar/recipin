@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 
-const key = (id: number) => `receitas:separados:${id}`
+const key = (id: number) => `recipes:checked:${id}`
 
 function load(id: number): Set<string> {
   try {
@@ -11,10 +11,10 @@ function load(id: number): Set<string> {
   }
 }
 
-/** Ingredientes marcados como separados, guardados por receita no navegador. */
+/** Ingredients checked off as set aside, stored per recipe in the browser. */
 export function useCheckedIngredients(id: number) {
   const [state, setState] = useState(() => ({ id, checked: load(id) }))
-  // Trocou de receita: recarrega durante o render, sem efeito
+  // The recipe changed: reload during render, without an effect
   if (state.id !== id) setState({ id, checked: load(id) })
 
   const toggle = useCallback(
@@ -26,7 +26,7 @@ export function useCheckedIngredients(id: number) {
         try {
           localStorage.setItem(key(id), JSON.stringify([...next]))
         } catch {
-          /* armazenamento indisponível: segue só em memória */
+          /* storage unavailable: keep it in memory only */
         }
         return { id, checked: next }
       })

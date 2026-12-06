@@ -1,9 +1,9 @@
-"""Baixa de novo as receitas salvas e atualiza o JSON guardado.
+"""Downloads the saved recipes again and updates the stored JSON.
 
-Útil depois de melhorias no scraper (ex.: seções de ingredientes e preparo):
+Useful after scraper improvements (e.g. ingredient and instruction sections):
 
-    uv run receitas-refresh          # todas
-    uv run receitas-refresh 3 7      # só os ids informados
+    uv run recipes-refresh          # all of them
+    uv run recipes-refresh 3 7      # only the given ids
 """
 
 from __future__ import annotations
@@ -26,10 +26,10 @@ def main(argv: list[str] | None = None) -> int:
                 data = scraper.scrape(url)
             except (scraper.FetchError, scraper.NotARecipeError) as exc:
                 failures += 1
-                print(f"#{recipe_id} falhou: {exc}", file=sys.stderr)
+                print(f"#{recipe_id} failed: {exc}", file=sys.stderr)
                 continue
             db.update_recipe(conn, recipe_id, data)
-            print(f"#{recipe_id} atualizada: {data['title']}")
+            print(f"#{recipe_id} updated: {data['title']}")
     finally:
         conn.close()
     return 1 if failures else 0

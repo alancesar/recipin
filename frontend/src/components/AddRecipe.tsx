@@ -59,7 +59,7 @@ export function AddRecipe({ open, onOpenChange }: Props) {
     },
   })
 
-  // Ao fechar, limpa o formulário para a próxima vez
+  // Clears the form on close, ready for next time
   const handleOpenChange = (next: boolean) => {
     if (!next) {
       setUrl('')

@@ -1,4 +1,4 @@
-"""Persistência em SQLite: cada receita é guardada como um documento JSON."""
+"""SQLite persistence: each recipe is stored as a JSON document."""
 
 from __future__ import annotations
 
@@ -20,14 +20,14 @@ CREATE TABLE IF NOT EXISTS recipes (
 CREATE INDEX IF NOT EXISTS recipes_created_at ON recipes (created_at DESC);
 """
 
-# Colunas derivadas do JSON, normalizadas para busca. São criadas e preenchidas
-# por ``init_db`` em bancos antigos e regravadas a cada insert/update.
+# Columns derived from the JSON and normalized for search. ``init_db`` creates
+# and fills them in older databases; every insert/update rewrites them.
 DERIVED_COLUMNS: dict[str, Callable[[dict], str]] = {
     # [{"name": "Bebidas", "slug": "bebidas"}, ...]
     "categories": lambda data: json.dumps(category_items(data), ensure_ascii=False),
-    # título sem acentos e em minúsculas, para busca com LIKE
+    # title without accents, lowercased, for LIKE searches
     "title_search": lambda data: fold(data.get("title") or ""),
-    # {"name": ..., "slug": ...} ou null
+    # {"name": ..., "slug": ...} or null
     "author": lambda data: json.dumps(author_item(data), ensure_ascii=False),
     "site": lambda data: json.dumps(site_item(data), ensure_ascii=False),
 }
@@ -50,7 +50,7 @@ SUMMARY_COLUMNS = """
 
 
 def db_path() -> str:
-    return os.environ.get("RECEITAS_DB", "receitas.db")
+    return os.environ.get("RECIPES_DB", "recipes.db")
 
 
 def connect() -> sqlite3.Connection:
@@ -60,7 +60,7 @@ def connect() -> sqlite3.Connection:
 
 
 def get_connection() -> Iterator[sqlite3.Connection]:
-    """Dependency do FastAPI: uma conexão por request."""
+    """FastAPI dependency: one connection per request."""
     conn = connect()
     try:
         yield conn
@@ -154,15 +154,15 @@ def list_recipes(
     site: str | None = None,
     limit: int | None = None,
 ) -> tuple[int, list[dict]]:
-    """Receitas que atendem aos filtros, mais recentes primeiro.
+    """Recipes matching the filters, most recent first.
 
-    Devolve o total de resultados e os itens, limitados a ``limit`` se informado.
+    Returns the total number of matches and the items, capped at ``limit`` if given.
     """
     where: list[str] = []
     params: dict[str, str] = {}
     if q and fold(q):
-        # LIKE do SQLite só ignora caixa em ASCII; por isso a coluna e o termo
-        # são normalizados (sem acentos, minúsculas) antes da comparação.
+        # SQLite's LIKE only ignores case for ASCII, so both the column and the
+        # term are normalized (no accents, lowercase) before comparing.
         where.append("title_search LIKE :q ESCAPE '\\'")
         params["q"] = _like_pattern(fold(q))
     if category:
@@ -196,7 +196,7 @@ def list_recipes(
 
 
 def list_categories(conn: sqlite3.Connection) -> list[dict]:
-    """Categorias em uso, com a grafia mais comum e o número de receitas."""
+    """Categories in use, with their most common spelling and recipe count."""
     rows = conn.execute(
         "SELECT recipes.id, json_extract(value, '$.slug') AS slug, json_extract(value, '$.name') AS name"
         " FROM recipes, json_each(recipes.categories)"
@@ -215,7 +215,7 @@ def list_categories(conn: sqlite3.Connection) -> list[dict]:
 
 
 def list_facet(conn: sqlite3.Connection, column: str) -> list[dict]:
-    """Valores distintos de uma coluna ``{name, slug}`` (``author`` ou ``site``) com contagem."""
+    """Distinct values of a ``{name, slug}`` column (``author`` or ``site``) with counts."""
     if column not in ("author", "site"):
         raise ValueError(column)
     rows = conn.execute(

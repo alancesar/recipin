@@ -57,7 +57,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
 
   return (
     <article className="pb-10 md:pb-24">
-      {/* Hero mobile: imagem de ponta a ponta com botão de voltar */}
+      {/* Mobile hero: edge-to-edge image with a back button */}
       <RecipeImage src={recipe.image} seed={recipe.id} className="h-[320px] md:hidden">
         <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/30 to-transparent" />
         <Link
@@ -108,7 +108,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
         </div>
       </div>
 
-      {/* Mobile: abas */}
+      {/* Mobile: tabs */}
       <div className="flex flex-col gap-5 px-5 pt-5 md:hidden">
         <div role="tablist" aria-label="Seções da receita" className="flex rounded-lg bg-muted p-1">
           {(['ingredientes', 'preparo'] as const).map((t) => (
@@ -137,7 +137,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
         )}
       </div>
 
-      {/* Desktop: duas colunas */}
+      {/* Desktop: two columns */}
       <div className="hidden border-t border-border md:block">
         <div className="mx-auto flex max-w-6xl gap-12 px-8 pt-14 lg:gap-20 xl:px-0">
           <aside className="w-[340px] shrink-0 lg:w-[400px]">

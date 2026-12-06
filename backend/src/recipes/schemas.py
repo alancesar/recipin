@@ -1,4 +1,4 @@
-"""Modelos de entrada e saída da API."""
+"""API request and response models."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ class CategoryCount(Category):
 
 
 class Named(BaseModel):
-    """Autor ou site: nome para exibir e slug para filtrar."""
+    """Author or site: a display name and a slug for filtering."""
 
     name: str
     slug: str

@@ -10,7 +10,7 @@ import { btn, cx } from '../components/ui'
 import { formatMinutes, formatRating, formatYields, isJustNow, plural, siteName } from '../lib/format'
 import { ErrorState } from './ErrorState'
 
-/** Página inicial: o destaque e mais 3; o resto fica em /receitas. */
+/** Home page: the featured recipe plus 3 more; the rest is at /receitas. */
 const HOME_LIMIT = 4
 
 export function Library() {

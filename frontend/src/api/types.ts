@@ -1,4 +1,4 @@
-// Espelha backend/src/receitas/schemas.py
+// Mirrors backend/src/recipes/schemas.py
 
 export interface Category {
   name: string
@@ -9,7 +9,7 @@ export interface CategoryCount extends Category {
   count: number
 }
 
-/** Autor ou site: nome para exibir e slug para filtrar. */
+/** Author or site: a display name and a slug for filtering. */
 export interface Named {
   name: string
   slug: string

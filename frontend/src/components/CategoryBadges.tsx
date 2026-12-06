@@ -4,7 +4,7 @@ import { cx } from './ui'
 
 interface Props {
   categories: Category[]
-  /** Leva para a lista de receitas filtrada pela categoria. Não usar dentro de outro link. */
+  /** Links to the recipe list filtered by the category. Don't use inside another link. */
   linked?: boolean
   className?: string
 }
@@ -12,7 +12,7 @@ interface Props {
 const badge =
   'inline-flex h-6 items-center rounded-full bg-secondary px-[10px] text-xs leading-4 font-medium text-secondary-foreground'
 
-/** Uma etiqueta por categoria (o design usa o estilo "secondary"). */
+/** One badge per category (the design uses the "secondary" style). */
 export function CategoryBadges({ categories, linked, className }: Props) {
   if (!categories.length) return null
   return (

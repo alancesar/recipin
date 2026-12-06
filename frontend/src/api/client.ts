@@ -47,7 +47,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (detail && typeof detail === 'object' && !Array.isArray(detail) && detail.code) {
     throw new ApiError(detail.code, detail.message, res.status)
   }
-  // 422 de validação do FastAPI: detail é uma lista de erros
+  // FastAPI validation 422: detail is a list of errors
   if (res.status === 422 && Array.isArray(detail)) {
     throw new ApiError('invalid_url', 'Esse link não parece válido.', res.status)
   }

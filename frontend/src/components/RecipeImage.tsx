@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { cx } from './ui'
 
-// Gradientes usados como placeholder no design
+// Gradients the design uses as placeholders
 const FALLBACKS = [
   'linear-gradient(160deg, #E39A4C 0%, #B9662A 55%, #6E3A1A 100%)',
   'linear-gradient(150deg, #D7C08A 0%, #8E6F33 100%)',
@@ -28,7 +28,7 @@ export function RecipeImage({ src, seed, className, children }: Props) {
           src={src}
           alt=""
           loading="lazy"
-          // Sites como a Receiteria recusam a imagem (403) quando o Referer é outro domínio
+          // Sites like Receiteria refuse the image (403) when the Referer is another domain
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
           className="absolute inset-0 size-full object-cover"

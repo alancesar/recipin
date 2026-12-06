@@ -1,40 +1,41 @@
-# receitas
+# recipes
 
-API REST (FastAPI) que importa receitas a partir de uma URL, usando
-[recipe-scrapers](https://github.com/hhursev/recipe-scrapers), e as guarda em
-SQLite como documentos JSON.
+REST API (FastAPI) that imports recipes from a URL with
+[recipe-scrapers](https://github.com/hhursev/recipe-scrapers) and stores them in
+SQLite as JSON documents.
 
-## Rodando
+## Running
 
-Os comandos abaixo rodam a partir do diretório `backend/`.
+Run the commands below from the `backend/` directory.
 
 ```sh
 cd backend
-uv run receitas            # http://127.0.0.1:8000 — docs em /docs
+uv run recipes            # http://127.0.0.1:8000, docs at /docs
 ```
 
-Variáveis de ambiente:
+Environment variables:
 
-- `RECEITAS_DB`: caminho do banco SQLite (padrão `receitas.db`)
-- `HOST` / `PORT`: endereço do servidor (padrão `127.0.0.1:8000`)
-- `RECEITAS_CORS_ORIGINS`: origens permitidas, separadas por vírgula (padrão `*`)
+- `RECIPES_DB`: path to the SQLite database (default `recipes.db`)
+- `HOST` / `PORT`: server address (default `127.0.0.1:8000`)
+- `RECIPES_CORS_ORIGINS`: allowed origins, comma-separated (default `*`)
 
 ## Endpoints
 
-| Método | Rota | Uso |
+| Method | Route | Use |
 |---|---|---|
-| `GET` | `/recipes` | Biblioteca: `{count, items}`, mais recentes primeiro. Filtros combináveis: `?category=`, `?author=`, `?site=` (slugs) e `?q=<trecho do título>`. `?limit=` limita os itens (o `count` continua sendo o total) |
-| `POST` | `/recipes` | Importa `{ "url": "..." }`. `201` nova, `200` se já existia |
-| `GET` | `/recipes/{id}` | Receita completa, com ingredientes e preparo agrupados |
-| `GET` | `/categories` | Categorias em uso: `[{name, slug, count}]` |
-| `GET` | `/authors` | Autores: `[{name, slug, count}]` |
-| `GET` | `/sites` | Sites de origem: `[{name, slug, count}]` |
+| `GET` | `/recipes` | Library: `{count, items}`, most recent first. Combinable filters: `?category=`, `?author=`, `?site=` (slugs) and `?q=<part of the title>`. `?limit=` caps the items (`count` is still the total) |
+| `POST` | `/recipes` | Imports `{ "url": "..." }`. `201` if new, `200` if it already existed |
+| `GET` | `/recipes/{id}` | Full recipe, with grouped ingredients and instructions |
+| `GET` | `/categories` | Categories in use: `[{name, slug, count}]` |
+| `GET` | `/authors` | Authors: `[{name, slug, count}]` |
+| `GET` | `/sites` | Source sites: `[{name, slug, count}]` |
 | `GET` | `/health` | Healthcheck |
 
-Erros do `POST /recipes` vêm como `{"detail": {"code", "message"}}`:
+`POST /recipes` errors come as `{"detail": {"code", "message"}}`. The
+`message` is in Portuguese because the frontend shows it to the user:
 
-- `422 recipe_not_found`: a página não tem uma receita reconhecível
-- `502 fetch_failed`: não foi possível baixar a página
+- `422 recipe_not_found`: the page has no recognizable recipe
+- `502 fetch_failed`: the page could not be downloaded
 
 ```sh
 curl -X POST localhost:8000/recipes -H 'content-type: application/json' \
@@ -43,42 +44,43 @@ curl localhost:8000/recipes
 curl localhost:8000/recipes/1
 ```
 
-## Banco
+## Database
 
-Tabela `recipes(id, source_url UNIQUE, data JSON, created_at, ...)`. O JSON
-completo do scraper fica em `data`; os agrupamentos da tela são derivados na
-leitura.
+Table `recipes(id, source_url UNIQUE, data JSON, created_at, ...)`. The full
+scraper JSON goes in `data`; the groupings shown on screen are derived when
+reading.
 
-As demais colunas são derivadas de `data` e normalizadas para busca
-(`DERIVED_COLUMNS` em `db.py`). São regravadas a cada insert/update e, em bancos
-antigos, criadas e preenchidas ao iniciar a API:
+The other columns are derived from `data` and normalized for search
+(`DERIVED_COLUMNS` in `db.py`). Every insert/update rewrites them, and in older
+databases they are created and filled when the API starts:
 
-- `categories`: JSON `[{name, slug}]`. As categorias vêm do `recipeCategory` do
-  JSON-LD ou da string `category` do recipe-scrapers (que junta listas com
-  vírgula), sem repetições. O slug é sem acentos e com hífens (`paes-salgados`).
-- `title_search`: título sem acentos e em minúsculas. O `LIKE` do SQLite só
-  ignora caixa em ASCII, então a busca `?q=` compara essa coluna com o termo
-  normalizado do mesmo jeito (`pao` encontra "Pão de queijo").
-- `author`: JSON `{name, slug}` de quem publicou (no TudoGostoso, a pessoa; no
-  Panelinha, a própria marca). Nomes em CAIXA ALTA viram "Nome Próprio".
-- `site`: JSON `{name, slug}`. O nome vem de `site_name` sem slogan
-  ("Panelinha - Receitas que funcionam" → "Panelinha") e o slug vem do domínio
-  (`panelinha-com-br`), que é estável.
-
-```sh
-sqlite3 receitas.db "select id, json_extract(data, '$.title') from recipes"
-```
-
-## Reprocessar receitas salvas
-
-Depois de melhorias no scraper, baixe de novo as receitas já guardadas:
+- `categories`: JSON `[{name, slug}]`. Categories come from the JSON-LD
+  `recipeCategory` or from recipe-scrapers' `category` string (which joins lists
+  with commas), without duplicates. The slug has no accents and uses hyphens
+  (`paes-salgados`).
+- `title_search`: the title without accents, lowercased. SQLite's `LIKE` only
+  ignores case for ASCII, so the `?q=` search compares this column with the term
+  normalized the same way (`pao` finds "Pão de queijo").
+- `author`: JSON `{name, slug}` of whoever published it (on TudoGostoso, the
+  person; on Panelinha, the brand itself). ALL CAPS names become "Title Case".
+- `site`: JSON `{name, slug}`. The name is `site_name` without its tagline
+  ("Panelinha - Receitas que funcionam" → "Panelinha") and the slug comes from
+  the domain (`panelinha-com-br`), which is stable.
 
 ```sh
-uv run receitas-refresh        # todas
-uv run receitas-refresh 3 7    # só alguns ids
+sqlite3 recipes.db "select id, json_extract(data, '$.title') from recipes"
 ```
 
-## Testes
+## Reprocessing saved recipes
+
+After scraper improvements, download the stored recipes again:
+
+```sh
+uv run recipes-refresh        # all of them
+uv run recipes-refresh 3 7    # only some ids
+```
+
+## Tests
 
 ```sh
 uv run pytest

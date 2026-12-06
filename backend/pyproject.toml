@@ -1,7 +1,7 @@
 [project]
-name = "receitas"
+name = "recipes"
 version = "0.1.0"
-description = "API REST que importa receitas a partir de uma URL e as guarda em SQLite"
+description = "REST API that imports recipes from a URL and stores them in SQLite"
 readme = "README.md"
 authors = [
     { name = "Alan Cesar Elias", email = "alancesarelias@gmail.com" }
@@ -15,8 +15,8 @@ dependencies = [
 ]
 
 [project.scripts]
-receitas = "receitas.app:run"
-receitas-refresh = "receitas.refresh:main"
+recipes = "recipes.app:run"
+recipes-refresh = "recipes.refresh:main"
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]

@@ -9,7 +9,7 @@ import { btn, cx } from '../components/ui'
 import { formatMinutes, formatRating, plural, siteName } from '../lib/format'
 import { ErrorState } from './ErrorState'
 
-// Parâmetros da URL em português; a API usa os nomes em inglês.
+// URL parameters are in Portuguese (they are part of the UI); the API uses the English names.
 const PARAMS = { q: 'q', category: 'categoria', author: 'autor', site: 'site' } as const
 
 export function AllRecipes() {
@@ -177,7 +177,7 @@ function SearchBox({
   onChange: (v: string) => void
   onCommit: (v: string) => void
 }) {
-  // Aplica a busca na URL só depois que a pessoa para de digitar
+  // Applies the search to the URL only after the user stops typing
   const commit = useRef(onCommit)
   useEffect(() => {
     commit.current = onCommit

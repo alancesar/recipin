@@ -4,7 +4,7 @@ import { useAddRecipe } from './AddRecipeContext'
 import { Logo } from './Logo'
 import { btn, cx } from './ui'
 
-/** Navbar do desktop. No mobile o design não tem barra superior. */
+/** Desktop navbar. On mobile the design has no top bar. */
 export function AppHeader() {
   const { open } = useAddRecipe()
   return (

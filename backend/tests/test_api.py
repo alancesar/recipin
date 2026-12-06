@@ -5,8 +5,8 @@ import pytest
 import requests
 from fastapi.testclient import TestClient
 
-from receitas import scraper
-from receitas.app import app
+from recipes import scraper
+from recipes.app import app
 
 SAMPLE = json.loads((Path(__file__).parent.parent / "sample.json").read_text())
 URL = "https://www.tudogostoso.com.br/receita/23-bolo-de-cenoura.html"
@@ -14,7 +14,7 @@ URL = "https://www.tudogostoso.com.br/receita/23-bolo-de-cenoura.html"
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("RECEITAS_DB", str(tmp_path / "test.db"))
+    monkeypatch.setenv("RECIPES_DB", str(tmp_path / "test.db"))
     with TestClient(app) as c:
         yield c
 
@@ -101,14 +101,14 @@ def test_invalid_url(client):
     assert client.post("/recipes", json={"url": "não é url"}).status_code == 422
 
 
-# --- Receitas com seções (sample-2.json: JSON-LD do Panelinha) ---
+# --- Recipes with sections (sample-2.json: Panelinha's JSON-LD) ---
 
 PANELINHA_URL = "https://panelinha.com.br/receita/drinque-de-sidra-com-flor-de-laranja"
 SECTIONS_LD = json.loads((Path(__file__).parent.parent / "sample-2.json").read_text())["blocks"][0]["data"]
 
 
 def sections_html() -> str:
-    """Página mínima no formato do Panelinha: JSON-LD + um bloco por seção."""
+    """Minimal page in Panelinha's format: JSON-LD plus one block per section."""
     blocks = [
         ("PARA O GELO DE LARANJA", ["2 laranjas-baía"]),
         ("PARA O DRINQUE", ["1 garrafa de sidra bem gelada (660 ml)", "5 cubos do gelo de laranja"]),
@@ -138,7 +138,7 @@ def test_recipe_with_sections(client, monkeypatch):
         ("PARA O GELO DE LARANJA", 5),
         ("PARA O DRINQUE", 2),
     ]
-    # os títulos de seção não podem aparecer como passos
+    # section headings must not show up as steps
     steps = [s for g in body["instruction_groups"] for s in g["steps"]]
     assert "PARA O DRINQUE" not in steps
 
@@ -153,7 +153,7 @@ def test_sections_without_html_headings_keep_single_ingredient_group(client, mon
     assert [g["name"] for g in body["instruction_groups"]] == ["PARA O GELO DE LARANJA", "PARA O DRINQUE"]
 
 
-# --- TudoGostoso: o título da seção vem no ``name`` do primeiro HowToStep ---
+# --- TudoGostoso: the section heading comes in the first HowToStep's ``name`` ---
 
 TUDOGOSTOSO_URL = "https://www.tudogostoso.com.br/receita/760-panqueca-de-carne-moida.html"
 
@@ -191,7 +191,7 @@ def test_named_steps_open_sections(client, monkeypatch):
         {"name": "Recheio", "steps": ["Doure a cebola e acrescente a carne."]},
         {"name": "Montagem", "steps": ["Recheie as panquecas e enrole."]},
     ]
-    # o site não separa os ingredientes por seção
+    # the site doesn't split ingredients by section
     assert [g["name"] for g in body["ingredient_groups"]] == [None]
 
 
@@ -256,7 +256,7 @@ def test_filter_by_category(client, monkeypatch):
 
     assert titles("lanches") == ["Coxinha", "Pão de queijo"]
     assert titles("paes-salgados") == ["Pão de queijo"]
-    assert titles("Bolos e tortas doces") == ["Bolo"]  # o nome também é aceito
+    assert titles("Bolos e tortas doces") == ["Bolo"]  # the name is accepted too
     assert titles("inexistente") == []
 
     assert client.get("/recipes/2").json()["categories"] == [
@@ -271,7 +271,7 @@ def test_filter_by_category(client, monkeypatch):
 
 
 def test_migrates_old_database(tmp_path, monkeypatch):
-    """Bancos criados antes das colunas derivadas ganham as colunas preenchidas."""
+    """Databases created before the derived columns get them, filled in."""
     import sqlite3
 
     path = tmp_path / "old.db"
@@ -287,7 +287,7 @@ def test_migrates_old_database(tmp_path, monkeypatch):
     old.commit()
     old.close()
 
-    monkeypatch.setenv("RECEITAS_DB", str(path))
+    monkeypatch.setenv("RECIPES_DB", str(path))
     with TestClient(app) as c:
         assert c.get("/recipes", params={"category": "carnes"}).json()["count"] == 1
 
@@ -304,7 +304,7 @@ def test_search_by_title(client, monkeypatch):
     assert titles("PÃO DE") == ["Pão de queijo mineiro"]
     assert titles("queij") == ["Queijadinha 100%", "Pão de queijo mineiro"]
     assert titles("100%") == ["Queijadinha 100%"]
-    assert titles("%") == ["Queijadinha 100%"]  # curingas do LIKE são tratados como texto
+    assert titles("%") == ["Queijadinha 100%"]  # LIKE wildcards are treated as text
     assert titles("_") == []
     assert titles("   ") == ["Queijadinha 100%", "Bolo de cenoura", "Pão de queijo mineiro"]
     assert client.get("/recipes", params={"q": "bolo", "category": "lanches"}).json()["count"] == 0
@@ -327,7 +327,7 @@ def test_filter_by_author_and_site(client, monkeypatch):
         return [i["title"] for i in client.get("/recipes", params=params).json()["items"]]
 
     assert titles(author="maria-f-n-vechi") == ["Bolo"]
-    assert titles(author="Claudia Márcia Karam") == ["Coxinha"]  # nome também é aceito
+    assert titles(author="Claudia Márcia Karam") == ["Coxinha"]  # the name is accepted too
     assert titles(site="tudogostoso-com-br") == ["Coxinha", "Bolo"]
     assert titles(site="panelinha-com-br") == ["Drinque"]
     assert titles(site="panelinha-com-br", author="panelinha") == ["Drinque"]

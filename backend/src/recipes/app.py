@@ -1,4 +1,4 @@
-"""Serviço REST da biblioteca de receitas."""
+"""REST service for the recipe library."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Receitas", version="0.2.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.environ.get("RECEITAS_CORS_ORIGINS", "*").split(","),
+    allow_origins=os.environ.get("RECIPES_CORS_ORIGINS", "*").split(","),
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -54,10 +54,10 @@ def _ingredient_groups(data: dict) -> list[IngredientGroup]:
 
 
 def _instruction_groups(data: dict, headings: set[str]) -> list[InstructionGroup]:
-    """Seções do preparo.
+    """Instruction sections.
 
-    Usa as seções do schema.org quando o scraper as encontrou; senão separa
-    ``instructions_list`` usando os nomes dos grupos de ingredientes como cabeçalhos.
+    Uses the schema.org sections when the scraper found them; otherwise splits
+    ``instructions_list`` using the ingredient group names as headings.
     """
     if data.get("instruction_sections"):
         return [
@@ -119,17 +119,17 @@ def health() -> dict:
 def list_recipes(
     conn: Conn,
     category: Annotated[
-        str | None, Query(description="Slug de uma categoria, ex.: `bolos-e-tortas-doces`")
+        str | None, Query(description="Category slug, e.g. `bolos-e-tortas-doces`")
     ] = None,
     q: Annotated[
-        str | None, Query(description="Trecho do título; ignora acentos e maiúsculas")
+        str | None, Query(description="Part of the title; ignores accents and case")
     ] = None,
-    author: Annotated[str | None, Query(description="Slug do autor, ex.: `panelinha`")] = None,
+    author: Annotated[str | None, Query(description="Author slug, e.g. `panelinha`")] = None,
     site: Annotated[
-        str | None, Query(description="Slug do site (domínio), ex.: `tudogostoso-com-br`")
+        str | None, Query(description="Site slug (from the domain), e.g. `tudogostoso-com-br`")
     ] = None,
     limit: Annotated[
-        int | None, Query(ge=1, le=500, description="Máximo de itens; `count` segue com o total")
+        int | None, Query(ge=1, le=500, description="Maximum number of items; `count` still has the total")
     ] = None,
 ) -> RecipeList:
     count, rows = db.list_recipes(
@@ -145,19 +145,19 @@ def list_recipes(
 
 @app.get("/categories", response_model=list[CategoryCount])
 def list_categories(conn: Conn) -> list[CategoryCount]:
-    """Categorias em uso na biblioteca, das mais frequentes para as menos."""
+    """Categories in use in the library, most frequent first."""
     return [CategoryCount(**c) for c in db.list_categories(conn)]
 
 
 @app.get("/authors", response_model=list[NamedCount])
 def list_authors(conn: Conn) -> list[NamedCount]:
-    """Autores com receitas na biblioteca."""
+    """Authors with recipes in the library."""
     return [NamedCount(**a) for a in db.list_facet(conn, "author")]
 
 
 @app.get("/sites", response_model=list[NamedCount])
 def list_sites(conn: Conn) -> list[NamedCount]:
-    """Sites de origem das receitas."""
+    """Sites the recipes come from."""
     return [NamedCount(**s) for s in db.list_facet(conn, "site")]
 
 
@@ -181,7 +181,7 @@ def get_recipe(recipe_id: int, conn: Conn) -> Recipe:
     response_model=Recipe,
     status_code=status.HTTP_201_CREATED,
     responses={
-        200: {"model": Recipe, "description": "A receita já estava na biblioteca"},
+        200: {"model": Recipe, "description": "The recipe was already in the library"},
         422: {"model": ErrorResponse},
         502: {"model": ErrorResponse},
     },
@@ -224,7 +224,7 @@ def run() -> None:
     import uvicorn
 
     uvicorn.run(
-        "receitas.app:app",
+        "recipes.app:app",
         host=os.environ.get("HOST", "127.0.0.1"),
         port=int(os.environ.get("PORT", "8000")),
     )

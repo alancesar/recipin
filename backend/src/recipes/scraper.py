@@ -1,4 +1,4 @@
-"""Download de páginas e extração de receitas com recipe-scrapers."""
+"""Page download and recipe extraction with recipe-scrapers."""
 
 from __future__ import annotations
 
@@ -17,11 +17,11 @@ USER_AGENT = (
 
 
 class FetchError(Exception):
-    """Não foi possível baixar a página."""
+    """The page could not be downloaded."""
 
 
 class NotARecipeError(Exception):
-    """A página não contém uma receita reconhecível."""
+    """The page has no recognizable recipe."""
 
 
 def fetch_html(url: str, timeout: float) -> str:
@@ -33,9 +33,9 @@ def fetch_html(url: str, timeout: float) -> str:
 
 
 def scrape(url: str, *, timeout: float = 15.0) -> dict:
-    """Baixa a URL e devolve o JSON da receita.
+    """Downloads the URL and returns the recipe JSON.
 
-    Levanta ``FetchError`` ou ``NotARecipeError``.
+    Raises ``FetchError`` or ``NotARecipeError``.
     """
     try:
         html = fetch_html(url, timeout)
@@ -49,7 +49,7 @@ def scrape(url: str, *, timeout: float = 15.0) -> dict:
         raise NotARecipeError(str(exc)) from exc
 
     if not data.get("title") or not (data.get("ingredients") or data.get("instructions_list")):
-        raise NotARecipeError("página sem título, ingredientes ou modo de preparo")
+        raise NotARecipeError("page without a title, ingredients or instructions")
 
     schema = getattr(scraper.schema, "data", None) or {}
     categories = [c.strip() for c in _as_list(schema.get("recipeCategory")) if isinstance(c, str) and c.strip()]
@@ -59,14 +59,14 @@ def scrape(url: str, *, timeout: float = 15.0) -> dict:
     return data
 
 
-# --- Receitas divididas em seções ("Para a massa", "Para a cobertura"...) ---
+# --- Recipes split into sections ("Para a massa", "Para a cobertura"...) ---
 
 
 _TAG = re.compile(r"</?[a-zA-Z][^>]*>")
 
 
 def _clean_text(text: str) -> str:
-    """Texto do JSON-LD sem entidades HTML (``&#39;``, ``&nbsp;``), tags nem espaços repetidos."""
+    """JSON-LD text without HTML entities (``&#39;``, ``&nbsp;``), tags or repeated spaces."""
     text = html_lib.unescape(_TAG.sub(" ", html_lib.unescape(text)))
     return re.sub(r"\s+", " ", text).strip()
 
@@ -82,7 +82,7 @@ def _as_list(value) -> list:
 
 
 def _step_texts(item) -> list[str]:
-    """Texto de um HowToStep, que pode vir direto em ``text`` ou aninhado em ``itemListElement``."""
+    """Text of a HowToStep, either directly in ``text`` or nested in ``itemListElement``."""
     if isinstance(item, str):
         text = _clean_text(item)
         return [text] if text else []
@@ -100,18 +100,18 @@ _GENERIC_STEP_NAME = re.compile(r"^(passo|etapa|step)\s*\d+\s*[:.]?$", re.IGNORE
 
 
 def _clean_heading(name) -> str | None:
-    """Título de seção sem espaços nem dois-pontos no fim ("Massa:" → "Massa")."""
+    """Section heading without trailing spaces or colon ("Massa:" → "Massa")."""
     if not isinstance(name, str):
         return None
     return _clean_text(name).rstrip(":").strip() or None
 
 
 def _step_heading(item: dict) -> str | None:
-    """Nome de um ``HowToStep`` que funciona como título de seção.
+    """Name of a ``HowToStep`` that works as a section heading.
 
-    O TudoGostoso marca o primeiro passo de cada seção com ``name`` ("Massa",
-    "Recheio"...). Muitos sites preenchem ``name`` com o começo do próprio texto
-    ou com "Passo 1"; esses não contam.
+    TudoGostoso marks the first step of each section with a ``name`` ("Massa",
+    "Recheio"...). Many sites fill ``name`` with the start of the step text or
+    with "Passo 1"; those don't count.
     """
     name = _clean_heading(item.get("name"))
     if not name:
@@ -123,11 +123,11 @@ def _step_heading(item: dict) -> str | None:
 
 
 def schema_sections(schema: dict) -> list[dict]:
-    """Seções do modo de preparo a partir do schema.org.
+    """Instruction sections from schema.org.
 
-    Reconhece ``HowToSection`` e também ``HowToStep`` com ``name`` próprio, que
-    abre uma seção com aquele nome. Devolve ``[]`` quando a receita não tem pelo
-    menos uma seção com nome.
+    Recognizes ``HowToSection`` and also a ``HowToStep`` with its own ``name``,
+    which opens a section with that name. Returns ``[]`` when the recipe has no
+    named section.
     """
     sections: list[dict] = []
     current: dict | None = None
@@ -155,11 +155,11 @@ HEADING_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "dt", "legend
 
 
 def group_ingredients(soup: BeautifulSoup, names: list[str], ingredients: list[str]) -> list[dict]:
-    """Agrupa os ingredientes pelo título de seção que aparece antes deles no HTML.
+    """Groups the ingredients by the section heading that precedes them in the HTML.
 
-    Percorre a página em ordem: um elemento de título cujo texto é o nome de uma
-    seção abre o grupo, e cada ``<li>`` cujo texto é um ingrediente conhecido entra
-    no grupo aberto. Devolve ``[]`` se não conseguir separar ao menos dois grupos.
+    Walks the page in order: a heading element whose text is a section name opens
+    a group, and each ``<li>`` whose text is a known ingredient joins the open
+    group. Returns ``[]`` unless it can split at least two groups.
     """
     wanted = {_norm(n): n for n in names}
     pending = {}
@@ -180,13 +180,13 @@ def group_ingredients(soup: BeautifulSoup, names: list[str], ingredients: list[s
         return []
     leftovers = [ing for items in pending.values() for ing in items]
     result = [{"purpose": None, "ingredients": leftovers}] if leftovers else []
-    # Mantém a ordem das seções do modo de preparo
+    # Keeps the order of the instruction sections
     result += [{"purpose": n, "ingredients": groups[n]} for n in names if n in groups]
     return result
 
 
 def add_sections(data: dict, schema: dict, soup: BeautifulSoup | None) -> None:
-    """Completa ``data`` com ``instruction_sections`` e ``ingredient_groups`` por seção."""
+    """Adds ``instruction_sections`` and per-section ``ingredient_groups`` to ``data``."""
     sections = schema_sections(schema)
     if not sections:
         return

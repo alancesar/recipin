@@ -12,5 +12,5 @@ export function useMediaQuery(query: string) {
   )
 }
 
-/** Breakpoint md do design system (768px): Dialog no desktop, Drawer no mobile. */
+/** The design system's md breakpoint (768px): Dialog on desktop, Drawer on mobile. */
 export const useIsDesktop = () => useMediaQuery('(min-width: 768px)')

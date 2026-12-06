@@ -20,7 +20,7 @@ const YIELD_UNITS: Record<string, [string, string]> = {
   items: ['unidade', 'unidades'],
 }
 
-/** recipe-scrapers devolve "8 servings" / "30 items"; traduz quando reconhece a unidade. */
+/** recipe-scrapers returns "8 servings" / "30 items"; translates the unit when it knows it. */
 export function formatYields(y: string | null | undefined): string | null {
   if (!y) return null
   const match = y.trim().match(/^(\d+)\s+(\w+)$/)
@@ -35,7 +35,7 @@ export function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`
 }
 
-/** created_at vem em ISO UTC; "agora" se tiver menos de 1 minuto. */
+/** created_at comes as ISO UTC; "agora" if under a minute ago. */
 export function isJustNow(iso: string) {
   const t = Date.parse(iso)
   return Number.isFinite(t) && Date.now() - t < 60_000
@@ -50,7 +50,7 @@ export function hostOf(url: string | null | undefined): string | null {
   }
 }
 
-/** "PARA O GELO DE LARANJA" → "Para o gelo de laranja"; nomes já capitalizados ficam como estão. */
+/** "PARA O GELO DE LARANJA" → "Para o gelo de laranja"; names already capitalized stay as they are. */
 export function formatHeading(name: string): string {
   const letters = name.replace(/[^\p{L}]/gu, '')
   if (!letters || letters !== letters.toLocaleUpperCase('pt-BR')) return name
@@ -58,10 +58,10 @@ export function formatHeading(name: string): string {
   return lower.charAt(0).toLocaleUpperCase('pt-BR') + lower.slice(1)
 }
 
-/** Nome curto do site ("Panelinha"), com o domínio como reserva. */
+/** Short site name ("Panelinha"), falling back to the domain. */
 export const siteName = (r: { site: { name: string } | null; host: string | null }) => r.site?.name ?? r.host
 
-/** O autor só vale a pena mostrar quando não é o próprio site ("Panelinha" por "Panelinha"). */
+/** The author is only worth showing when it isn't the site itself ("Panelinha" by "Panelinha"). */
 export function distinctAuthor(r: { author: { name: string; slug: string } | null; site: { name: string } | null }) {
   if (!r.author) return null
   const norm = (s: string) => s.normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()

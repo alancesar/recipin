@@ -1,4 +1,4 @@
-"""Normalização de campos vindos dos sites: categorias, autor, slugs e busca."""
+"""Normalization of fields coming from the sites: categories, author, slugs and search."""
 
 from __future__ import annotations
 
@@ -13,12 +13,12 @@ def _as_list(value) -> list:
 
 
 def categories_of(data: dict) -> list[str]:
-    """Categorias da receita, sem repetição e na ordem original.
+    """The recipe's categories, without duplicates, in their original order.
 
-    Fontes, da mais confiável para a menos:
-    - ``categories``: lista do ``recipeCategory`` do schema.org, salva pelo scraper;
-    - ``category``: string do recipe-scrapers, que junta listas com vírgula
-      ("Bebidas,Drinques" ou até "Carnes,Carnes").
+    Sources, from most to least reliable:
+    - ``categories``: the schema.org ``recipeCategory`` list, saved by the scraper;
+    - ``category``: recipe-scrapers' string, which joins lists with commas
+      ("Bebidas,Drinques" or even "Carnes,Carnes").
     """
     raw = [c for c in _as_list(data.get("categories")) if isinstance(c, str)]
     if not raw and isinstance(data.get("category"), str):
@@ -36,7 +36,7 @@ def categories_of(data: dict) -> list[str]:
 
 
 def fold(text: str) -> str:
-    """Minúsculas, sem acentos e com espaços simples: base para slugs e buscas."""
+    """Lowercase, no accents, single spaces: the basis for slugs and search."""
     decomposed = unicodedata.normalize("NFKD", text)
     plain = "".join(c for c in decomposed if not unicodedata.combining(c))
     return re.sub(r"\s+", " ", plain).strip().casefold()
@@ -48,7 +48,7 @@ def slugify(text: str) -> str:
 
 
 def category_items(data: dict) -> list[dict]:
-    """Categorias com slug, como ficam na coluna ``categories`` e na API."""
+    """Categories with slugs, as stored in the ``categories`` column and returned by the API."""
     items: list[dict] = []
     seen: set[str] = set()
     for name in categories_of(data):
@@ -60,7 +60,7 @@ def category_items(data: dict) -> list[dict]:
 
 
 def _clean_name(name: str) -> str:
-    """Tira espaços extras e desfaz CAIXA ALTA ("CLAUDIA KARAM" → "Claudia Karam")."""
+    """Collapses spaces and undoes ALL CAPS ("CLAUDIA KARAM" → "Claudia Karam")."""
     name = re.sub(r"\s+", " ", name).strip()
     letters = re.sub(r"[^\w]", "", name)
     if letters and letters.isupper() and len(letters) > 3:
@@ -69,7 +69,7 @@ def _clean_name(name: str) -> str:
 
 
 def author_item(data: dict) -> dict | None:
-    """Autor da receita com slug. Pode ser uma pessoa ou a própria marca do site."""
+    """The recipe author with a slug. It may be a person or the site's own brand."""
     author = data.get("author")
     if isinstance(author, list):
         author = next((a for a in author if isinstance(a, str) and a.strip()), None)
@@ -81,8 +81,8 @@ def author_item(data: dict) -> dict | None:
 
 
 def site_item(data: dict) -> dict | None:
-    """Site de origem. O nome vem de ``site_name`` sem slogan ("Panelinha - Receitas
-    que funcionam" → "Panelinha"); o slug vem do domínio, que é estável."""
+    """The source site. The name is ``site_name`` without its tagline ("Panelinha -
+    Receitas que funcionam" → "Panelinha"); the slug comes from the domain, which is stable."""
     host = (data.get("host") or "").strip().lower()
     host = host.removeprefix("www.")
     raw = data.get("site_name") if isinstance(data.get("site_name"), str) else ""
