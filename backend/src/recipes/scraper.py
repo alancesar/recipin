@@ -112,9 +112,33 @@ def parse(html: str, url: str) -> RecipeData:
     if categories:
         data["categories"] = categories
     data["image"] = valid_image(data.get("image"))
+    clean_texts(data)
     add_sections(data, schema, scraper.soup)
     logger.debug("Scraped %s: %s", url, data["title"])
     return data
+
+
+def _clean_list(items: Any) -> list[str]:
+    cleaned = (_clean_text(i) for i in as_list(items) if isinstance(i, str))
+    return [c for c in cleaned if c]
+
+
+def clean_texts(data: RecipeData) -> None:
+    """Removes HTML entities, tags and ``\\xa0`` from the recipe texts, in place.
+
+    Sites publish JSON-LD with ``&#39;``, ``&nbsp;`` or ``<p>`` inside the texts,
+    and recipe-scrapers passes them on as they are.
+    """
+    for key in ("title", "description"):
+        if isinstance(data.get(key), str):
+            data[key] = _clean_text(data[key])
+    for key in ("ingredients", "instructions_list"):
+        if key in data:
+            data[key] = _clean_list(data[key])
+    for group in data.get("ingredient_groups") or []:
+        if isinstance(group.get("purpose"), str):
+            group["purpose"] = _clean_text(group["purpose"]) or None
+        group["ingredients"] = _clean_list(group.get("ingredients"))
 
 
 _PLACEHOLDER_SEGMENTS = {"", "none", "null", "undefined"}

@@ -140,6 +140,28 @@ def test_section_texts_without_html_entities():
     ]
 
 
+def test_recipe_texts_without_html_entities(client, fetch_returns):
+    """Recipes without sections (Serious Eats, Simply Recipes) get the same cleanup."""
+    ld = {
+        "@context": "https://schema.org",
+        "@type": "Recipe",
+        "name": "Mom&#39;s Carrot&nbsp;Cake",
+        "description": "<p>It&#039;s a\xa0shortcut.</p>",
+        "recipeIngredient": ["2 cups&nbsp;flour", "<b>1 cup</b> sugar", "&nbsp;"],
+        "recipeInstructions": [
+            {"@type": "HowToStep", "text": "Don&#39;t overmix.\xa0 Bake."},
+            {"@type": "HowToStep", "text": "<p>Let it cool.</p>"},
+        ],
+    }
+    fetch_returns(page(ld))
+    body = client.post("/recipes", json={"url": "https://receitas.example.com/carrot-cake"}).json()
+
+    assert body["title"] == "Mom's Carrot Cake"
+    assert body["description"] == "It's a shortcut."
+    assert body["ingredient_groups"] == [{"name": None, "ingredients": ["2 cups flour", "1 cup sugar"]}]
+    assert body["instruction_groups"] == [{"name": None, "steps": ["Don't overmix. Bake.", "Let it cool."]}]
+
+
 # --- Images ---
 
 
