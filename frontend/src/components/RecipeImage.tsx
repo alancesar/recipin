@@ -28,6 +28,8 @@ export function RecipeImage({ src, seed, className, children }: Props) {
           src={src}
           alt=""
           loading="lazy"
+          // Sites como a Receiteria recusam a imagem (403) quando o Referer é outro domínio
+          referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
           className="absolute inset-0 size-full object-cover"
         />
