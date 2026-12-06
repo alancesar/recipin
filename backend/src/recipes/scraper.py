@@ -66,16 +66,28 @@ def fetch_html(url: str, timeout: float) -> str:
     return response.text
 
 
+def fetch(url: str, *, timeout: float = 15.0) -> str:
+    """Downloads the page. Raises ``FetchError``."""
+    try:
+        return fetch_html(url, timeout)
+    except requests.RequestException as exc:
+        raise FetchError(str(exc)) from exc
+
+
 def scrape(url: str, *, timeout: float = 15.0) -> RecipeData:
     """Downloads the URL and returns the recipe JSON.
 
     Raises ``FetchError`` or ``NotARecipeError`` (both ``ScrapeError``).
     """
-    try:
-        html = fetch_html(url, timeout)
-    except requests.RequestException as exc:
-        raise FetchError(str(exc)) from exc
+    return parse(fetch(url, timeout=timeout), url)
 
+
+def parse(html: str, url: str) -> RecipeData:
+    """Extracts the recipe JSON from a page's HTML, without network access.
+
+    ``url`` is the page address, which recipe-scrapers uses to pick the site's
+    scraper. Raises ``NotARecipeError``.
+    """
     try:
         scraper = scrape_html(html, org_url=url, supported_only=False)
         data: RecipeData = scraper.to_json()  # type: ignore[no-untyped-call]
