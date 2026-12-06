@@ -7,16 +7,15 @@ intended parser change, rewrite the expected JSON with::
     RECIPES_UPDATE_PAGES=1 uv run pytest tests/test_pages.py
 """
 
-import gzip
 import json
 import os
-from pathlib import Path
 
 import pytest
 
 from recipes import scraper
 
-PAGES_DIR = Path(__file__).parent / "pages"
+from conftest import PAGES_DIR, stored_page
+
 PAGES = sorted(p.name.removesuffix(".html.gz") for p in PAGES_DIR.glob("*.html.gz"))
 
 
@@ -26,7 +25,7 @@ def test_there_are_pages():
 
 @pytest.mark.parametrize("name", PAGES)
 def test_page_parses_into_expected_recipe(name):
-    html = gzip.decompress((PAGES_DIR / f"{name}.html.gz").read_bytes()).decode("utf-8")
+    html = stored_page(name)
     expected_path = PAGES_DIR / f"{name}.json"
     expected = json.loads(expected_path.read_text())
 

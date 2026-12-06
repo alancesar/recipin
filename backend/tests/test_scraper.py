@@ -4,12 +4,12 @@ import json
 
 from recipes import scraper
 
-from conftest import load_sample
+from conftest import stored_json_ld
 
-# --- Recipes with sections (sample-2.json: Panelinha's JSON-LD) ---
+# --- Recipes with sections (Panelinha's JSON-LD, from its stored page) ---
 
 PANELINHA_URL = "https://panelinha.com.br/receita/drinque-de-sidra-com-flor-de-laranja"
-SECTIONS_LD = load_sample("sample-2.json")["blocks"][0]["data"]
+SECTIONS_LD = stored_json_ld("panelinha-drinque-de-sidra")
 
 
 def page(ld: dict, body: str = "") -> str:

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import gzip
 import json
+import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -14,21 +16,35 @@ from recipes import scraper
 from recipes.app import app
 from recipes.config import get_settings
 
-SAMPLES_DIR = Path(__file__).parent.parent
+PAGES_DIR = Path(__file__).parent / "pages"
 URL = "https://www.tudogostoso.com.br/receita/23-bolo-de-cenoura.html"
+DERIVED_FIELDS = {"categories", "instruction_sections"}
+"""Fields that ``scraper.parse`` adds to recipe-scrapers' JSON."""
 PAGE = "<html><body>página de teste</body></html>"
 """HTML that the faked ``scraper.scrape`` returns."""
 
 
-def load_sample(name: str) -> Any:
-    return json.loads((SAMPLES_DIR / name).read_text())
+def stored_page(name: str) -> str:
+    """The HTML of a page stored in ``pages/<name>.html.gz``."""
+    return gzip.decompress((PAGES_DIR / f"{name}.html.gz").read_bytes()).decode("utf-8")
+
+
+def stored_json_ld(name: str) -> Any:
+    """The first JSON-LD block of a stored page."""
+    match = re.search(r"<script[^>]*application/ld\+json[^>]*>(.*?)</script>", stored_page(name), re.S)
+    assert match, f"{name} has no JSON-LD"
+    return json.loads(match.group(1))
 
 
 @pytest.fixture
 def sample() -> dict[str, Any]:
-    """recipe-scrapers' JSON for a TudoGostoso recipe (``sample.json``)."""
-    data: dict[str, Any] = load_sample("sample.json")
-    return data
+    """recipe-scrapers' JSON for a stored TudoGostoso page (``pages/tudogostoso-bolo-de-cenoura.json``).
+
+    Leaves out the fields the parser derives, so tests that change ``category``
+    or ``instructions_list`` see them derived again.
+    """
+    recipe = json.loads((PAGES_DIR / "tudogostoso-bolo-de-cenoura.json").read_text())["recipe"]
+    return {k: v for k, v in recipe.items() if k not in DERIVED_FIELDS}
 
 
 @pytest.fixture

@@ -58,8 +58,8 @@ belong to their authors.
 
 | Recipe | Site | Used as |
 |---|---|---|
-| [Bolo de cenoura](https://www.tudogostoso.com.br/receita/23-bolo-de-cenoura.html) | TudoGostoso | Scraper JSON (`backend/sample.json`) |
-| [Drinque de sidra com flor de laranja](https://panelinha.com.br/receita/drinque-de-sidra-com-flor-de-laranja) | Panelinha | JSON-LD (`backend/sample-2.json`) and stored page (`backend/tests/pages/`) |
+| [Bolo de cenoura](https://www.tudogostoso.com.br/receita/23-bolo-de-cenoura.html) | TudoGostoso | Stored page (`backend/tests/pages/`) and the sample recipe of the API tests |
+| [Drinque de sidra com flor de laranja](https://panelinha.com.br/receita/drinque-de-sidra-com-flor-de-laranja) | Panelinha | Stored page (`backend/tests/pages/`), also the JSON-LD of the section tests |
 | [Panqueca de carne moída](https://www.tudogostoso.com.br/receita/760-panqueca-de-carne-moida.html) | TudoGostoso | Stored page (`backend/tests/pages/`) |
 | [Panceta crocante na air fryer](https://receitas.globo.com/receitas-da-tv/mais-voce/panceta-crocante-na-air-fryer.ghtml) | Receitas Globo (Mais Você) | Stored page (`backend/tests/pages/`) |
 | [Torta doce de abóbora](https://anamariabraga.globo.com/receita/torta-doce-de-abobora/) | Ana Maria Braga | Stored page (`backend/tests/pages/`) |
