@@ -8,7 +8,7 @@ export function Logo() {
         <Book size={16} color="#fff" strokeWidth={2} />
       </span>
       <span className="font-serif text-[22px] leading-lg font-semibold tracking-[-0.01em] text-black">
-        Receitas
+        ReciPin
       </span>
     </Link>
   )

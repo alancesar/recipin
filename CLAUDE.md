@@ -1,6 +1,6 @@
-# Receitas
+# ReciPin
 
-An app that saves recipes from the original site's link. A monorepo in two parts:
+An app that saves recipes from the original site's link ("pin" as in bookmarking). Repository: https://github.com/alancesar/recipin (private). A monorepo in two parts:
 
 - `backend/`: FastAPI + SQLite (Python, `uv`), package `recipes`. Imports recipes with recipe-scrapers and stores the recipe JSON plus columns derived for search (`categories`, `title_search`, `author`, `site`), migrated automatically on startup. Details in `backend/README.md`.
 - `frontend/`: Vite + React + TypeScript + Tailwind v4, TanStack Query and react-router. Vite proxies `/api` to the backend (`API_PROXY_TARGET`, default `http://127.0.0.1:8000`).
@@ -17,7 +17,7 @@ cd frontend && npm run build && npm run lint
 
 ## Design
 
-The design lives in Paper, in the file "Receitas — App": https://app.paper.design/file/01M94FC7MP1AJQ7F9CXGKXETM4/p-3-0
+The design lives in Paper, in the file "ReciPin — App": https://app.paper.design/file/01M94FC7MP1AJQ7F9CXGKXETM4/p-3-0
 
 - Pages: "Design system" (tokens), "Mobile" (artboards 01–06) and "Desktop" (artboards D1–D4).
 - The tokens in `frontend/src/index.css` (`@theme`) come from Paper. Read values with `get_jsx`/`get_computed_styles`, never from a screenshot.

@@ -31,7 +31,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Receitas", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="ReciPin", version="0.2.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.environ.get("RECIPES_CORS_ORIGINS", "*").split(","),
