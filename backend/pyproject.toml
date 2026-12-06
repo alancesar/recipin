@@ -21,6 +21,7 @@ dependencies = [
 [project.scripts]
 recipes = "recipes.app:run"
 recipes-refresh = "recipes.refresh:main"
+recipes-reparse = "recipes.reparse:main"
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]
