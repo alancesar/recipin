@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import html as html_lib
+import re
+
 import requests
+from bs4 import BeautifulSoup
 from recipe_scrapers import scrape_html
 from recipe_scrapers._exceptions import RecipeScrapersExceptions
 
@@ -39,10 +43,113 @@ def scrape(url: str, *, timeout: float = 15.0) -> dict:
         raise FetchError(str(exc)) from exc
 
     try:
-        data = scrape_html(html, org_url=url, supported_only=False).to_json()
+        scraper = scrape_html(html, org_url=url, supported_only=False)
+        data = scraper.to_json()
     except (RecipeScrapersExceptions, ValueError, AttributeError) as exc:
         raise NotARecipeError(str(exc)) from exc
 
     if not data.get("title") or not (data.get("ingredients") or data.get("instructions_list")):
         raise NotARecipeError("página sem título, ingredientes ou modo de preparo")
+
+    add_sections(data, getattr(scraper.schema, "data", None) or {}, scraper.soup)
     return data
+
+
+# --- Receitas divididas em seções ("Para a massa", "Para a cobertura"...) ---
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", html_lib.unescape(text)).strip().casefold()
+
+
+def _as_list(value) -> list:
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def _step_texts(item) -> list[str]:
+    """Texto de um HowToStep, que pode vir direto em ``text`` ou aninhado em ``itemListElement``."""
+    if isinstance(item, str):
+        return [item.strip()] if item.strip() else []
+    if not isinstance(item, dict):
+        return []
+    if isinstance(item.get("text"), str) and item["text"].strip():
+        return [item["text"].strip()]
+    texts: list[str] = []
+    for child in _as_list(item.get("itemListElement")):
+        texts.extend(_step_texts(child))
+    return texts
+
+
+def schema_sections(schema: dict) -> list[dict]:
+    """Seções do modo de preparo a partir de ``HowToSection`` do schema.org.
+
+    Devolve ``[]`` quando a receita não tem pelo menos uma seção com nome.
+    """
+    sections: list[dict] = []
+    loose: list[str] = []
+    for item in _as_list(schema.get("recipeInstructions")):
+        types = _as_list(item.get("@type")) if isinstance(item, dict) else []
+        if "HowToSection" in types:
+            steps = [t for child in _as_list(item.get("itemListElement")) for t in _step_texts(child)]
+            name = (item.get("name") or "").strip() or None
+            if steps:
+                sections.append({"name": name, "steps": steps})
+        else:
+            loose.extend(_step_texts(item))
+    if not any(s["name"] for s in sections):
+        return []
+    if loose:
+        sections.insert(0, {"name": None, "steps": loose})
+    return sections
+
+
+HEADING_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "dt", "legend", "p", "span"}
+
+
+def group_ingredients(soup: BeautifulSoup, names: list[str], ingredients: list[str]) -> list[dict]:
+    """Agrupa os ingredientes pelo título de seção que aparece antes deles no HTML.
+
+    Percorre a página em ordem: um elemento de título cujo texto é o nome de uma
+    seção abre o grupo, e cada ``<li>`` cujo texto é um ingrediente conhecido entra
+    no grupo aberto. Devolve ``[]`` se não conseguir separar ao menos dois grupos.
+    """
+    wanted = {_norm(n): n for n in names}
+    pending = {}
+    for ing in ingredients:
+        pending.setdefault(_norm(ing), []).append(ing)
+
+    groups: dict[str, list[str]] = {}
+    current: str | None = None
+    for el in soup.find_all(True):
+        if el.name in HEADING_TAGS and _norm(el.get_text(" ")) in wanted:
+            current = wanted[_norm(el.get_text(" "))]
+        elif el.name == "li" and current:
+            key = _norm(el.get_text(" "))
+            if pending.get(key):
+                groups.setdefault(current, []).append(pending[key].pop(0))
+
+    if len(groups) < 2:
+        return []
+    leftovers = [ing for items in pending.values() for ing in items]
+    result = [{"purpose": None, "ingredients": leftovers}] if leftovers else []
+    # Mantém a ordem das seções do modo de preparo
+    result += [{"purpose": n, "ingredients": groups[n]} for n in names if n in groups]
+    return result
+
+
+def add_sections(data: dict, schema: dict, soup: BeautifulSoup | None) -> None:
+    """Completa ``data`` com ``instruction_sections`` e ``ingredient_groups`` por seção."""
+    sections = schema_sections(schema)
+    if not sections:
+        return
+    data["instruction_sections"] = sections
+
+    has_groups = sum(1 for g in data.get("ingredient_groups") or [] if g.get("purpose")) >= 2
+    if has_groups or soup is None or not data.get("ingredients"):
+        return
+    names = [s["name"] for s in sections if s["name"]]
+    groups = group_ingredients(soup, names, data["ingredients"])
+    if groups:
+        data["ingredient_groups"] = groups

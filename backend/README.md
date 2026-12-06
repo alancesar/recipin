@@ -49,6 +49,15 @@ do scraper fica em `data`; os agrupamentos da tela são derivados na leitura.
 sqlite3 receitas.db "select id, json_extract(data, '$.title') from recipes"
 ```
 
+## Reprocessar receitas salvas
+
+Depois de melhorias no scraper, baixe de novo as receitas já guardadas:
+
+```sh
+uv run receitas-refresh        # todas
+uv run receitas-refresh 3 7    # só alguns ids
+```
+
 ## Testes
 
 ```sh

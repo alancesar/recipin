@@ -69,6 +69,18 @@ def insert_recipe(conn: sqlite3.Connection, source_url: str, data: dict) -> int:
     return cur.lastrowid
 
 
+def update_recipe(conn: sqlite3.Connection, recipe_id: int, data: dict) -> None:
+    with conn:
+        conn.execute(
+            "UPDATE recipes SET data = ? WHERE id = ?",
+            (json.dumps(data, ensure_ascii=False, default=str), recipe_id),
+        )
+
+
+def all_sources(conn: sqlite3.Connection) -> list[tuple[int, str]]:
+    return [(r["id"], r["source_url"]) for r in conn.execute("SELECT id, source_url FROM recipes")]
+
+
 def get_recipe(conn: sqlite3.Connection, recipe_id: int) -> dict | None:
     row = conn.execute(
         "SELECT id, created_at, data FROM recipes WHERE id = ?", (recipe_id,)

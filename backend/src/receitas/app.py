@@ -51,7 +51,17 @@ def _ingredient_groups(data: dict) -> list[IngredientGroup]:
 
 
 def _instruction_groups(data: dict, headings: set[str]) -> list[InstructionGroup]:
-    """Separa ``instructions_list`` usando os nomes dos grupos de ingredientes como cabeçalhos."""
+    """Seções do preparo.
+
+    Usa as seções do schema.org quando o scraper as encontrou; senão separa
+    ``instructions_list`` usando os nomes dos grupos de ingredientes como cabeçalhos.
+    """
+    if data.get("instruction_sections"):
+        return [
+            InstructionGroup(name=s.get("name"), steps=s["steps"])
+            for s in data["instruction_sections"]
+            if s.get("steps")
+        ]
     groups: list[InstructionGroup] = []
     current: InstructionGroup | None = None
     for item in data.get("instructions_list") or []:

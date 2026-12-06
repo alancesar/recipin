@@ -6,7 +6,7 @@ import { ApiError, api } from '../api/client'
 import type { IngredientGroup, InstructionGroup, Recipe } from '../api/types'
 import { RecipeImage } from '../components/RecipeImage'
 import { btn, cx } from '../components/ui'
-import { formatCount, formatMinutes, formatRating, formatYields, hostOf } from '../lib/format'
+import { formatCount, formatHeading, formatMinutes, formatRating, formatYields, hostOf } from '../lib/format'
 import { useCheckedIngredients } from '../lib/useCheckedIngredients'
 import { ErrorState } from './ErrorState'
 import { CategoryBadge } from './Library'
@@ -270,7 +270,7 @@ function Ingredients({ groups, checked, onToggle }: IngredientsProps) {
         <section key={gi} className={cx('flex flex-col gap-1', gi > 0 && 'pt-2')}>
           {g.name && (
             <div className="flex items-baseline justify-between pb-[6px]">
-              <h3 className="font-serif text-[22px] leading-lg font-semibold text-black">{g.name}</h3>
+              <h3 className="font-serif text-[22px] leading-lg font-semibold text-black">{formatHeading(g.name)}</h3>
               <span className="text-[13px] leading-4 text-muted-foreground">
                 {countChecked(groups, checked, gi)} de {g.ingredients.length}
               </span>
@@ -320,7 +320,7 @@ function Instructions({ groups }: { groups: InstructionGroup[] }) {
         <section key={gi} className={cx('flex flex-col gap-[22px]', gi > 0 && 'pt-3')}>
           {g.name && (
             <h3 className="font-serif text-[22px] leading-lg font-semibold text-black md:text-[28px] md:leading-[34px]">
-              {g.name}
+              {formatHeading(g.name)}
             </h3>
           )}
           <ol className="flex flex-col gap-[22px]">

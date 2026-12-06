@@ -99,3 +99,54 @@ def test_fetch_failure(client, monkeypatch):
 
 def test_invalid_url(client):
     assert client.post("/recipes", json={"url": "não é url"}).status_code == 422
+
+
+# --- Receitas com seções (sample-2.json: JSON-LD do Panelinha) ---
+
+PANELINHA_URL = "https://panelinha.com.br/receita/drinque-de-sidra-com-flor-de-laranja"
+SECTIONS_LD = json.loads((Path(__file__).parent.parent / "sample-2.json").read_text())["blocks"][0]["data"]
+
+
+def sections_html() -> str:
+    """Página mínima no formato do Panelinha: JSON-LD + um bloco por seção."""
+    blocks = [
+        ("PARA O GELO DE LARANJA", ["2 laranjas-baía"]),
+        ("PARA O DRINQUE", ["1 garrafa de sidra bem gelada (660 ml)", "5 cubos do gelo de laranja"]),
+    ]
+    body = "".join(
+        f"<div><h3>{name}</h3><h5>Ingredientes</h5><ul>{''.join(f'<li> {i} </li>' for i in items)}</ul></div>"
+        for name, items in blocks
+    )
+    ld = json.dumps(SECTIONS_LD, ensure_ascii=False)
+    return f'<html><head><script type="application/ld+json">{ld}</script></head><body>{body}</body></html>'
+
+
+def test_recipe_with_sections(client, monkeypatch):
+    monkeypatch.setattr(scraper, "fetch_html", lambda url, timeout: sections_html())
+    body = client.post("/recipes", json={"url": PANELINHA_URL}).json()
+
+    assert body["title"] == "Drinque de sidra com flor de laranja"
+    assert body["ingredient_groups"] == [
+        {"name": "PARA O GELO DE LARANJA", "ingredients": ["2 laranjas-baía"]},
+        {
+            "name": "PARA O DRINQUE",
+            "ingredients": ["1 garrafa de sidra bem gelada (660 ml)", "5 cubos do gelo de laranja"],
+        },
+    ]
+    assert [(g["name"], len(g["steps"])) for g in body["instruction_groups"]] == [
+        ("PARA O GELO DE LARANJA", 5),
+        ("PARA O DRINQUE", 2),
+    ]
+    # os títulos de seção não podem aparecer como passos
+    steps = [s for g in body["instruction_groups"] for s in g["steps"]]
+    assert "PARA O DRINQUE" not in steps
+
+
+def test_sections_without_html_headings_keep_single_ingredient_group(client, monkeypatch):
+    ld = json.dumps(SECTIONS_LD, ensure_ascii=False)
+    html = f'<html><head><script type="application/ld+json">{ld}</script></head><body></body></html>'
+    monkeypatch.setattr(scraper, "fetch_html", lambda url, timeout: html)
+    body = client.post("/recipes", json={"url": PANELINHA_URL}).json()
+
+    assert [g["name"] for g in body["ingredient_groups"]] == [None]
+    assert [g["name"] for g in body["instruction_groups"]] == ["PARA O GELO DE LARANJA", "PARA O DRINQUE"]

@@ -49,3 +49,11 @@ export function hostOf(url: string | null | undefined): string | null {
     return null
   }
 }
+
+/** "PARA O GELO DE LARANJA" → "Para o gelo de laranja"; nomes já capitalizados ficam como estão. */
+export function formatHeading(name: string): string {
+  const letters = name.replace(/[^\p{L}]/gu, '')
+  if (!letters || letters !== letters.toLocaleUpperCase('pt-BR')) return name
+  const lower = name.toLocaleLowerCase('pt-BR')
+  return lower.charAt(0).toLocaleUpperCase('pt-BR') + lower.slice(1)
+}
