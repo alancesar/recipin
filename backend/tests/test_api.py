@@ -153,6 +153,59 @@ def test_sections_without_html_headings_keep_single_ingredient_group(client, mon
     assert [g["name"] for g in body["instruction_groups"]] == ["PARA O GELO DE LARANJA", "PARA O DRINQUE"]
 
 
+# --- TudoGostoso: o título da seção vem no ``name`` do primeiro HowToStep ---
+
+TUDOGOSTOSO_URL = "https://www.tudogostoso.com.br/receita/760-panqueca-de-carne-moida.html"
+
+
+def step(text: str, name: str | None = None) -> dict:
+    return {"@type": "HowToStep", "text": text} | ({"name": name} if name else {})
+
+
+def tudogostoso_html() -> str:
+    ld = {
+        "@context": "https://schema.org",
+        "@type": "Recipe",
+        "name": "Panqueca de carne moída",
+        "recipeIngredient": ["2 ovos", "300 g de carne moída"],
+        "recipeInstructions": [
+            step("Bata no liquidificador os ovos e o leite.", "Massa"),
+            step("Frite a massa dos dois lados."),
+            step("Doure a cebola e acrescente a carne.", "Recheio"),
+            step("Recheie as panquecas e enrole.", "Montagem"),
+        ],
+    }
+    return (
+        f'<html><head><script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script></head>'
+        '<body><ul><li>2 ovos</li><li>300 g de carne moída</li></ul>'
+        '<h3 class="recipe-steps-title">Massa</h3></body></html>'
+    )
+
+
+def test_named_steps_open_sections(client, monkeypatch):
+    monkeypatch.setattr(scraper, "fetch_html", lambda url, timeout: tudogostoso_html())
+    body = client.post("/recipes", json={"url": TUDOGOSTOSO_URL}).json()
+
+    assert body["instruction_groups"] == [
+        {"name": "Massa", "steps": ["Bata no liquidificador os ovos e o leite.", "Frite a massa dos dois lados."]},
+        {"name": "Recheio", "steps": ["Doure a cebola e acrescente a carne."]},
+        {"name": "Montagem", "steps": ["Recheie as panquecas e enrole."]},
+    ]
+    # o site não separa os ingredientes por seção
+    assert [g["name"] for g in body["ingredient_groups"]] == [None]
+
+
+def test_step_names_that_are_not_headings():
+    schema = {
+        "recipeInstructions": [
+            step("Preaqueça o forno a 180 °C.", "Preaqueça o forno"),
+            step("Misture tudo.", "Passo 2"),
+            step("Asse por 40 minutos.", "Asse por 40 minutos."),
+        ]
+    }
+    assert scraper.schema_sections(schema) == []
+
+
 @pytest.mark.parametrize(
     ("category", "expected"),
     [

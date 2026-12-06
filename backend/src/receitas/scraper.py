@@ -86,13 +86,35 @@ def _step_texts(item) -> list[str]:
     return texts
 
 
-def schema_sections(schema: dict) -> list[dict]:
-    """Seções do modo de preparo a partir de ``HowToSection`` do schema.org.
+_GENERIC_STEP_NAME = re.compile(r"^(passo|etapa|step)\s*\d+\s*[:.]?$", re.IGNORECASE)
 
-    Devolve ``[]`` quando a receita não tem pelo menos uma seção com nome.
+
+def _step_heading(item: dict) -> str | None:
+    """Nome de um ``HowToStep`` que funciona como título de seção.
+
+    O TudoGostoso marca o primeiro passo de cada seção com ``name`` ("Massa",
+    "Recheio"...). Muitos sites preenchem ``name`` com o começo do próprio texto
+    ou com "Passo 1"; esses não contam.
+    """
+    name = item.get("name")
+    if not isinstance(name, str) or not name.strip():
+        return None
+    name = name.strip()
+    text = _norm(" ".join(_step_texts(item)))
+    if _GENERIC_STEP_NAME.match(name) or text.startswith(_norm(name).rstrip(".…")):
+        return None
+    return name
+
+
+def schema_sections(schema: dict) -> list[dict]:
+    """Seções do modo de preparo a partir do schema.org.
+
+    Reconhece ``HowToSection`` e também ``HowToStep`` com ``name`` próprio, que
+    abre uma seção com aquele nome. Devolve ``[]`` quando a receita não tem pelo
+    menos uma seção com nome.
     """
     sections: list[dict] = []
-    loose: list[str] = []
+    current: dict | None = None
     for item in _as_list(schema.get("recipeInstructions")):
         types = _as_list(item.get("@type")) if isinstance(item, dict) else []
         if "HowToSection" in types:
@@ -100,12 +122,16 @@ def schema_sections(schema: dict) -> list[dict]:
             name = (item.get("name") or "").strip() or None
             if steps:
                 sections.append({"name": name, "steps": steps})
-        else:
-            loose.extend(_step_texts(item))
+            current = None
+            continue
+        heading = _step_heading(item) if isinstance(item, dict) else None
+        if heading or current is None:
+            current = {"name": heading, "steps": []}
+            sections.append(current)
+        current["steps"].extend(_step_texts(item))
+    sections = [s for s in sections if s["steps"]]
     if not any(s["name"] for s in sections):
         return []
-    if loose:
-        sections.insert(0, {"name": None, "steps": loose})
     return sections
 
 
