@@ -11,6 +11,7 @@ dependencies = [
     "beautifulsoup4>=4.15.0",
     "fastapi>=0.162.5",
     "pydantic>=2.14.4",
+    "pydantic-settings>=2.15.0",
     "recipe-scrapers>=15.10.0",
     "requests>=2.32.5",
     "uvicorn[standard]>=0.54.0",

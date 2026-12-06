@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import closing
 
+from .config import get_settings
 from .normalize import author_item, category_items, fold, site_item
 
 SCHEMA = """
@@ -51,7 +51,7 @@ SUMMARY_COLUMNS = """
 
 
 def db_path() -> str:
-    return os.environ.get("RECIPES_DB", "recipes.db")
+    return get_settings().db
 
 
 def connect() -> sqlite3.Connection:

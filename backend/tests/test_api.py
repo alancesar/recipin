@@ -8,14 +8,27 @@ from fastapi.testclient import TestClient
 
 from recipes import db, scraper
 from recipes.app import app
+from recipes.config import get_settings
 
 SAMPLE = json.loads((Path(__file__).parent.parent / "sample.json").read_text())
 URL = "https://www.tudogostoso.com.br/receita/23-bolo-de-cenoura.html"
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("RECIPES_DB", str(tmp_path / "test.db"))
+def use_db(monkeypatch):
+    """Points the settings at a database file."""
+
+    def use(path):
+        monkeypatch.setenv("RECIPES_DB", str(path))
+        get_settings.cache_clear()
+
+    yield use
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def client(tmp_path, use_db):
+    use_db(tmp_path / "test.db")
     with TestClient(app) as c:
         yield c
 
@@ -279,7 +292,7 @@ def test_filter_by_category(client, monkeypatch):
     ]
 
 
-def test_migrates_old_database(tmp_path, monkeypatch):
+def test_migrates_old_database(tmp_path, use_db):
     """Databases created before the derived columns get them, filled in."""
     path = tmp_path / "old.db"
     old = sqlite3.connect(path)
@@ -294,7 +307,7 @@ def test_migrates_old_database(tmp_path, monkeypatch):
     old.commit()
     old.close()
 
-    monkeypatch.setenv("RECIPES_DB", str(path))
+    use_db(path)
     with TestClient(app) as c:
         assert c.get("/recipes", params={"category": "carnes"}).json()["count"] == 1
 
@@ -396,8 +409,8 @@ def test_create_when_another_request_saved_it_first(client, monkeypatch):
     assert client.get("/recipes").json()["count"] == 1
 
 
-def test_init_db_closes_its_connection(tmp_path, monkeypatch):
-    monkeypatch.setenv("RECIPES_DB", str(tmp_path / "test.db"))
+def test_init_db_closes_its_connection(tmp_path, monkeypatch, use_db):
+    use_db(tmp_path / "test.db")
     opened: list[sqlite3.Connection] = []
     real_connect = db.connect
 

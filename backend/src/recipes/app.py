@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import sqlite3
 from contextlib import asynccontextmanager
 from importlib.metadata import version
@@ -13,6 +12,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import db, scraper
+from .config import get_settings
 from .normalize import author_item, category_items, site_item, slugify
 from .schemas import (
     CategoryCount,
@@ -36,7 +36,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="ReciPin", version=version("recipes"), lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.environ.get("RECIPES_CORS_ORIGINS", "*").split(","),
+    allow_origins=get_settings().cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -232,8 +232,5 @@ def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Reci
 def run() -> None:
     import uvicorn
 
-    uvicorn.run(
-        "recipes.app:app",
-        host=os.environ.get("HOST", "127.0.0.1"),
-        port=int(os.environ.get("PORT", "8000")),
-    )
+    settings = get_settings()
+    uvicorn.run("recipes.app:app", host=settings.host, port=settings.port)
