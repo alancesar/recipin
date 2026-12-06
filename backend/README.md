@@ -25,7 +25,7 @@ Environment variables (read by `Settings` in `config.py`):
 | Method | Route | Use |
 |---|---|---|
 | `GET` | `/recipes` | Library: `{count, items}`, most recent first. Combinable filters: `?category=`, `?author=`, `?site=` (slugs) and `?q=<part of the title>`. `?limit=` caps the items (`count` is still the total) |
-| `POST` | `/recipes` | Imports `{ "url": "..." }`. `201` if new, `200` if it already existed |
+| `POST` | `/recipes` | Imports `{ "url": "..." }`. `201` if new, `200` if it already existed. Saved under the page's canonical URL when it is on the same site, otherwise under the given URL |
 | `GET` | `/recipes/{id}` | Full recipe, with grouped ingredients and instructions |
 | `GET` | `/categories` | Categories in use: `[{name, slug, count}]` |
 | `GET` | `/authors` | Authors: `[{name, slug, count}]` |
