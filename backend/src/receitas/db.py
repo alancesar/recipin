@@ -8,7 +8,7 @@ import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterator
 
-from .normalize import category_items
+from .normalize import category_items, fold
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS recipes (
@@ -25,6 +25,8 @@ CREATE INDEX IF NOT EXISTS recipes_created_at ON recipes (created_at DESC);
 DERIVED_COLUMNS: dict[str, Callable[[dict], str]] = {
     # [{"name": "Bebidas", "slug": "bebidas"}, ...]
     "categories": lambda data: json.dumps(category_items(data), ensure_ascii=False),
+    # título sem acentos e em minúsculas, para busca com LIKE
+    "title_search": lambda data: fold(data.get("title") or ""),
 }
 
 SUMMARY_COLUMNS = """
@@ -133,9 +135,21 @@ def get_by_url(conn: sqlite3.Connection, *urls: str) -> dict | None:
     return _row_to_recipe(row) if row else None
 
 
-def list_recipes(conn: sqlite3.Connection, *, category: str | None = None) -> list[dict]:
+def _like_pattern(term: str) -> str:
+    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def list_recipes(
+    conn: sqlite3.Connection, *, category: str | None = None, q: str | None = None
+) -> list[dict]:
     where: list[str] = []
     params: dict[str, str] = {}
+    if q and fold(q):
+        # LIKE do SQLite só ignora caixa em ASCII; por isso a coluna e o termo
+        # são normalizados (sem acentos, minúsculas) antes da comparação.
+        where.append("title_search LIKE :q ESCAPE '\\'")
+        params["q"] = _like_pattern(fold(q))
     if category:
         where.append(
             "EXISTS (SELECT 1 FROM json_each(recipes.categories)"

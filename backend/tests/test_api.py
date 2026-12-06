@@ -219,3 +219,21 @@ def test_migrates_old_database(tmp_path, monkeypatch):
     monkeypatch.setenv("RECEITAS_DB", str(path))
     with TestClient(app) as c:
         assert c.get("/recipes", params={"category": "carnes"}).json()["count"] == 1
+
+
+def test_search_by_title(client, monkeypatch):
+    add(client, monkeypatch, 1, title="Pão de queijo mineiro")
+    add(client, monkeypatch, 2, title="Bolo de cenoura")
+    add(client, monkeypatch, 3, title="Queijadinha 100%")
+
+    def titles(q):
+        return [i["title"] for i in client.get("/recipes", params={"q": q}).json()["items"]]
+
+    assert titles("pao") == ["Pão de queijo mineiro"]
+    assert titles("PÃO DE") == ["Pão de queijo mineiro"]
+    assert titles("queij") == ["Queijadinha 100%", "Pão de queijo mineiro"]
+    assert titles("100%") == ["Queijadinha 100%"]
+    assert titles("%") == ["Queijadinha 100%"]  # curingas do LIKE são tratados como texto
+    assert titles("_") == []
+    assert titles("   ") == ["Queijadinha 100%", "Bolo de cenoura", "Pão de queijo mineiro"]
+    assert client.get("/recipes", params={"q": "bolo", "category": "lanches"}).json()["count"] == 0

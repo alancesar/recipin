@@ -23,7 +23,7 @@ Variáveis de ambiente:
 
 | Método | Rota | Uso |
 |---|---|---|
-| `GET` | `/recipes` | Biblioteca: `{count, items}`, mais recentes primeiro. Filtro: `?category=<slug>` |
+| `GET` | `/recipes` | Biblioteca: `{count, items}`, mais recentes primeiro. Filtros combináveis: `?category=<slug>`, `?q=<trecho do título>` |
 | `POST` | `/recipes` | Importa `{ "url": "..." }`. `201` nova, `200` se já existia |
 | `GET` | `/recipes/{id}` | Receita completa, com ingredientes e preparo agrupados |
 | `GET` | `/categories` | Categorias em uso: `[{name, slug, count}]` |
@@ -54,6 +54,9 @@ antigos, criadas e preenchidas ao iniciar a API:
 - `categories`: JSON `[{name, slug}]`. As categorias vêm do `recipeCategory` do
   JSON-LD ou da string `category` do recipe-scrapers (que junta listas com
   vírgula), sem repetições. O slug é sem acentos e com hífens (`paes-salgados`).
+- `title_search`: título sem acentos e em minúsculas. O `LIKE` do SQLite só
+  ignora caixa em ASCII, então a busca `?q=` compara essa coluna com o termo
+  normalizado do mesmo jeito (`pao` encontra "Pão de queijo").
 
 ```sh
 sqlite3 receitas.db "select id, json_extract(data, '$.title') from recipes"

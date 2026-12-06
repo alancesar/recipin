@@ -119,8 +119,11 @@ def list_recipes(
     category: Annotated[
         str | None, Query(description="Slug de uma categoria, ex.: `bolos-e-tortas-doces`")
     ] = None,
+    q: Annotated[
+        str | None, Query(description="Trecho do título; ignora acentos e maiúsculas")
+    ] = None,
 ) -> RecipeList:
-    rows = db.list_recipes(conn, category=slugify(category) if category else None)
+    rows = db.list_recipes(conn, category=slugify(category) if category else None, q=q)
     items = [RecipeSummary(**row) for row in rows]
     return RecipeList(count=len(items), items=items)
 
