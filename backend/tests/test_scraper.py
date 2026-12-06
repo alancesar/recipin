@@ -140,6 +140,58 @@ def test_section_texts_without_html_entities():
     ]
 
 
+def test_recipe_texts_without_html_entities(client, fetch_returns):
+    """Recipes without sections (Serious Eats, Simply Recipes) get the same cleanup."""
+    ld = {
+        "@context": "https://schema.org",
+        "@type": "Recipe",
+        "name": "Mom&#39;s Carrot&nbsp;Cake",
+        "description": "<p>It&#039;s a\xa0shortcut.</p>",
+        "recipeIngredient": ["2 cups&nbsp;flour", "<b>1 cup</b> sugar", "&nbsp;"],
+        "recipeInstructions": [
+            {"@type": "HowToStep", "text": "Don&#39;t overmix.\xa0 Bake."},
+            {"@type": "HowToStep", "text": "<p>Let it cool.</p>"},
+        ],
+    }
+    fetch_returns(page(ld))
+    body = client.post("/recipes", json={"url": "https://receitas.example.com/carrot-cake"}).json()
+
+    assert body["title"] == "Mom's Carrot Cake"
+    assert body["description"] == "It's a shortcut."
+    assert body["ingredient_groups"] == [{"name": None, "ingredients": ["2 cups flour", "1 cup sugar"]}]
+    assert body["instruction_groups"] == [{"name": None, "steps": ["Don't overmix. Bake.", "Let it cool."]}]
+
+
+# --- Images ---
+
+
+def test_valid_image():
+    assert scraper.valid_image(" https://cdn.site.com/a/bolo.jpg ") == "https://cdn.site.com/a/bolo.jpg"
+    assert scraper.valid_image("https://receitas.globo.com/tipos-de-prato/bolos/None") is None
+    assert scraper.valid_image("https://site.com/img/null/") is None
+    assert scraper.valid_image("/img/bolo.jpg") is None
+    assert scraper.valid_image("data:image/png;base64,AAAA") is None
+    assert scraper.valid_image(None) is None
+
+
+def test_placeholder_image_is_dropped(client, fetch_returns):
+    """receitas.globo.com publishes og:image "None" on recipes without a photo."""
+    ld = {
+        "@context": "https://schema.org",
+        "@type": "Recipe",
+        "name": "Bolo frio de bolacha",
+        "image": "None",
+        "recipeIngredient": ["1 pacote de bolacha"],
+        "recipeInstructions": [{"@type": "HowToStep", "text": "Monte o bolo."}],
+    }
+    fetch_returns(page(ld).replace("<head>", '<head><meta property="og:image" content="None">'))
+    url = "https://receitas.globo.com/tipos-de-prato/bolos/bolo-frio-de-bolacha.ghtml"
+    body = client.post("/recipes", json={"url": url}).json()
+
+    assert body["title"] == "Bolo frio de bolacha"
+    assert body["image"] is None
+
+
 # --- Downloads ---
 
 
