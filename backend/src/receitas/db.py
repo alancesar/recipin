@@ -152,7 +152,12 @@ def list_recipes(
     q: str | None = None,
     author: str | None = None,
     site: str | None = None,
-) -> list[dict]:
+    limit: int | None = None,
+) -> tuple[int, list[dict]]:
+    """Receitas que atendem aos filtros, mais recentes primeiro.
+
+    Devolve o total de resultados e os itens, limitados a ``limit`` se informado.
+    """
     where: list[str] = []
     params: dict[str, str] = {}
     if q and fold(q):
@@ -173,14 +178,21 @@ def list_recipes(
         where.append("json_extract(site, '$.slug') = :site")
         params["site"] = site
     clause = f"WHERE {' AND '.join(where)}" if where else ""
+    total = conn.execute(f"SELECT COUNT(*) FROM recipes {clause}", params).fetchone()[0]
+    limit_clause = ""
+    if limit is not None:
+        limit_clause = "LIMIT :limit"
+        params["limit"] = limit
     rows = conn.execute(
-        f"SELECT {SUMMARY_COLUMNS} FROM recipes {clause} ORDER BY created_at DESC, id DESC",
+        f"SELECT {SUMMARY_COLUMNS} FROM recipes {clause}"
+        f" ORDER BY created_at DESC, id DESC {limit_clause}",
         params,
     ).fetchall()
-    return [
+    items = [
         {**dict(row), **{c: json.loads(row[c]) for c in ("categories", "author", "site")}}
         for row in rows
     ]
+    return total, items
 
 
 def list_categories(conn: sqlite3.Connection) -> list[dict]:

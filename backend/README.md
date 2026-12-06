@@ -23,7 +23,7 @@ Variáveis de ambiente:
 
 | Método | Rota | Uso |
 |---|---|---|
-| `GET` | `/recipes` | Biblioteca: `{count, items}`, mais recentes primeiro. Filtros combináveis: `?category=`, `?author=`, `?site=` (slugs) e `?q=<trecho do título>` |
+| `GET` | `/recipes` | Biblioteca: `{count, items}`, mais recentes primeiro. Filtros combináveis: `?category=`, `?author=`, `?site=` (slugs) e `?q=<trecho do título>`. `?limit=` limita os itens (o `count` continua sendo o total) |
 | `POST` | `/recipes` | Importa `{ "url": "..." }`. `201` nova, `200` se já existia |
 | `GET` | `/recipes/{id}` | Receita completa, com ingredientes e preparo agrupados |
 | `GET` | `/categories` | Categorias em uso: `[{name, slug, count}]` |

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookPlus, ChevronRight, Plus, Star } from 'lucide-react'
+import { ArrowRight, BookPlus, ChevronRight, Plus, Star } from 'lucide-react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { RecipeSummary } from '../api/types'
@@ -10,10 +10,13 @@ import { btn, cx } from '../components/ui'
 import { formatMinutes, formatRating, formatYields, isJustNow, plural, siteName } from '../lib/format'
 import { ErrorState } from './ErrorState'
 
+/** Página inicial: o destaque e mais 3; o resto fica em /receitas. */
+const HOME_LIMIT = 4
+
 export function Library() {
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ['recipes'],
-    queryFn: () => api.listRecipes(),
+    queryKey: ['recipes', { limit: HOME_LIMIT }],
+    queryFn: () => api.listRecipes({ limit: HOME_LIMIT }),
   })
 
   if (isPending) return <LibrarySkeleton />
@@ -28,13 +31,16 @@ export function Library() {
       <div className="flex flex-col gap-6 lg:flex-row lg:gap-12">
         <FeaturedCard recipe={featured} />
         {rest.length > 0 && (
-          <ul className="flex flex-col px-5 md:px-0 lg:min-w-0 lg:flex-1">
-            {rest.map((r) => (
-              <li key={r.id} className="border-t border-border md:border-t-0 md:border-b md:last:border-b-0">
-                <ListRow recipe={r} />
-              </li>
-            ))}
-          </ul>
+          <div className="flex flex-col px-5 md:px-0 lg:min-w-0 lg:flex-1">
+            <ul className="flex flex-col">
+              {rest.map((r) => (
+                <li key={r.id} className="border-t border-border md:border-t-0 md:border-b md:last:border-b-0">
+                  <ListRow recipe={r} />
+                </li>
+              ))}
+            </ul>
+            {data.count > data.items.length && <SeeAllLink count={data.count} />}
+          </div>
         )}
       </div>
 
@@ -133,6 +139,18 @@ function ListRow({ recipe }: { recipe: RecipeSummary }) {
         <MetaLine recipe={{ ...recipe, rating: null }} withYields className="hidden text-sm leading-[18px] md:flex" />
       </div>
       <ChevronRight size={16} className="shrink-0 text-muted-foreground md:hidden" />
+    </Link>
+  )
+}
+
+function SeeAllLink({ count }: { count: number }) {
+  return (
+    <Link
+      to="/receitas"
+      className="group mt-2 flex items-center justify-between border-t border-border py-4 text-[15px] leading-5 font-medium text-primary md:mt-0 md:pt-5"
+    >
+      Ver todas as {count} receitas
+      <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" />
     </Link>
   )
 }

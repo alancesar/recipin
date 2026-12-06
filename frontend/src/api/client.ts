@@ -26,6 +26,7 @@ export interface RecipeFilters {
   q?: string
   author?: string
   site?: string
+  limit?: number
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -56,7 +57,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   listRecipes: (filters: RecipeFilters = {}) => {
     const params = new URLSearchParams()
-    for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
+    for (const [key, value] of Object.entries(filters)) if (value) params.set(key, String(value))
     const qs = params.toString()
     return request<RecipeList>(`/recipes${qs ? `?${qs}` : ''}`)
   },

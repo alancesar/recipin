@@ -278,3 +278,12 @@ def test_filter_by_author_and_site(client, monkeypatch):
         "maria-f-n-vechi",
         "panelinha",
     ]
+
+
+def test_limit_keeps_total_count(client, monkeypatch):
+    for n in range(6):
+        add(client, monkeypatch, n, title=f"Receita {n}")
+    body = client.get("/recipes", params={"limit": 4}).json()
+    assert body["count"] == 6
+    assert [i["title"] for i in body["items"]] == ["Receita 5", "Receita 4", "Receita 3", "Receita 2"]
+    assert client.get("/recipes", params={"limit": 0}).status_code == 422

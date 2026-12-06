@@ -3,6 +3,7 @@ import { Route, Routes, useLocation } from 'react-router'
 import { AddRecipe } from './components/AddRecipe'
 import { AddRecipeContext } from './components/AddRecipeContext'
 import { AppHeader } from './components/AppHeader'
+import { AllRecipes } from './pages/AllRecipes'
 import { Library } from './pages/Library'
 import { RecipePage } from './pages/RecipePage'
 import { ErrorState } from './pages/ErrorState'
@@ -27,6 +28,7 @@ export default function App() {
       <main>
         <Routes>
           <Route path="/" element={<Library />} />
+          <Route path="/receitas" element={<AllRecipes />} />
           <Route path="/receitas/:id" element={<RecipePage />} />
           <Route path="*" element={<ErrorState title="Página não encontrada" body="Esse endereço não existe." backHome />} />
         </Routes>

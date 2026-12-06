@@ -128,16 +128,19 @@ def list_recipes(
     site: Annotated[
         str | None, Query(description="Slug do site (domínio), ex.: `tudogostoso-com-br`")
     ] = None,
+    limit: Annotated[
+        int | None, Query(ge=1, le=500, description="Máximo de itens; `count` segue com o total")
+    ] = None,
 ) -> RecipeList:
-    rows = db.list_recipes(
+    count, rows = db.list_recipes(
         conn,
         category=slugify(category) if category else None,
         q=q,
         author=slugify(author) if author else None,
         site=slugify(site) if site else None,
+        limit=limit,
     )
-    items = [RecipeSummary(**row) for row in rows]
-    return RecipeList(count=len(items), items=items)
+    return RecipeList(count=count, items=[RecipeSummary(**row) for row in rows])
 
 
 @app.get("/categories", response_model=list[CategoryCount])

@@ -82,7 +82,7 @@ function RecipeView({ recipe }: { recipe: Recipe }) {
             </Link>
 
             <header className="flex flex-col gap-[10px] md:gap-[14px] md:pt-6">
-              <CategoryBadges categories={recipe.categories} />
+              <CategoryBadges categories={recipe.categories} linked />
               <h1 className="font-serif text-[40px] leading-[42px] font-semibold tracking-tight text-black md:text-[64px] md:leading-[68px] xl:text-[80px] xl:leading-[80px] xl:tracking-[-0.03em]">
                 {recipe.title}
               </h1>
@@ -213,7 +213,15 @@ function RatingLine({ recipe }: { recipe: Recipe }) {
       {author && (
         <>
           <span aria-hidden>·</span>
-          <span>por {author.name}</span>
+          <span>
+            por{' '}
+            <Link
+              to={`/receitas?autor=${encodeURIComponent(author.slug)}`}
+              className="underline decoration-1 underline-offset-[3px] hover:text-foreground"
+            >
+              {author.name}
+            </Link>
+          </span>
         </>
       )}
     </div>
