@@ -9,17 +9,8 @@ class RecipeCreate(BaseModel):
     url: HttpUrl
 
 
-class Category(BaseModel):
-    name: str
-    slug: str
-
-
-class CategoryCount(Category):
-    count: int
-
-
 class Named(BaseModel):
-    """Author or site: a display name and a slug for filtering."""
+    """Category, author or site: a display name and a slug for filtering."""
 
     name: str
     slug: str
@@ -32,7 +23,7 @@ class NamedCount(Named):
 class RecipeSummary(BaseModel):
     id: int
     title: str
-    categories: list[Category] = []
+    categories: list[Named] = []
     author: Named | None = None
     site: Named | None = None
     image: str | None = None

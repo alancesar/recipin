@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 from typing import Annotated
@@ -15,7 +16,6 @@ from . import db, scraper
 from .config import get_settings
 from .normalize import author_item, category_items, site_item, slugify
 from .schemas import (
-    CategoryCount,
     ErrorResponse,
     IngredientGroup,
     InstructionGroup,
@@ -25,10 +25,11 @@ from .schemas import (
     RecipeList,
     RecipeSummary,
 )
+from .types import RecipeData, StoredRecipe
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     db.init_db()
     yield
 
@@ -46,7 +47,7 @@ logger = logging.getLogger(__name__)
 Conn = Annotated[sqlite3.Connection, Depends(db.get_connection)]
 
 
-def _ingredient_groups(data: dict) -> list[IngredientGroup]:
+def _ingredient_groups(data: RecipeData) -> list[IngredientGroup]:
     groups = [
         IngredientGroup(name=g.get("purpose"), ingredients=g.get("ingredients") or [])
         for g in data.get("ingredient_groups") or []
@@ -57,7 +58,7 @@ def _ingredient_groups(data: dict) -> list[IngredientGroup]:
     return groups
 
 
-def _instruction_groups(data: dict, headings: set[str]) -> list[InstructionGroup]:
+def _instruction_groups(data: RecipeData, headings: set[str]) -> list[InstructionGroup]:
     """Instruction sections.
 
     Uses the schema.org sections when the scraper found them; otherwise splits
@@ -86,7 +87,7 @@ def _instruction_groups(data: dict, headings: set[str]) -> list[InstructionGroup
     return [g for g in groups if g.steps]
 
 
-def _to_recipe(row: dict) -> Recipe:
+def _to_recipe(row: StoredRecipe) -> Recipe:
     data = row["data"]
     ingredient_groups = _ingredient_groups(data)
     headings = {g.name for g in ingredient_groups if g.name}
@@ -115,7 +116,7 @@ def _to_recipe(row: dict) -> Recipe:
 
 
 @app.get("/health")
-def health() -> dict:
+def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
@@ -143,10 +144,10 @@ def list_recipes(
     return RecipeList(count=count, items=[RecipeSummary(**row) for row in rows])
 
 
-@app.get("/categories", response_model=list[CategoryCount])
-def list_categories(conn: Conn) -> list[CategoryCount]:
+@app.get("/categories", response_model=list[NamedCount])
+def list_categories(conn: Conn) -> list[NamedCount]:
     """Categories in use in the library, most frequent first."""
-    return [CategoryCount(**c) for c in db.list_categories(conn)]
+    return [NamedCount(**c) for c in db.list_categories(conn)]
 
 
 @app.get("/authors", response_model=list[NamedCount])

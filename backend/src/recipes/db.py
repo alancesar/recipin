@@ -7,9 +7,11 @@ import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import closing
+from typing import Any, Literal
 
 from .config import get_settings
 from .normalize import author_item, category_items, fold, site_item
+from .types import NamedCountItem, RecipeData, StoredRecipe
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS recipes (
@@ -23,7 +25,7 @@ CREATE INDEX IF NOT EXISTS recipes_created_at ON recipes (created_at DESC);
 
 # Columns derived from the JSON and normalized for search. ``init_db`` creates
 # and fills them in older databases; every insert/update rewrites them.
-DERIVED_COLUMNS: dict[str, Callable[[dict], str]] = {
+DERIVED_COLUMNS: dict[str, Callable[[RecipeData], str]] = {
     # [{"name": "Bebidas", "slug": "bebidas"}, ...]
     "categories": lambda data: json.dumps(category_items(data), ensure_ascii=False),
     # title without accents, lowercased, for LIKE searches
@@ -86,21 +88,21 @@ def _migrate(conn: sqlite3.Connection) -> None:
         _write_derived(conn, row["id"], json.loads(row["data"]))
 
 
-def _derived(data: dict) -> dict[str, str]:
+def _derived(data: RecipeData) -> dict[str, str]:
     return {column: derive(data) for column, derive in DERIVED_COLUMNS.items()}
 
 
-def _write_derived(conn: sqlite3.Connection, recipe_id: int, data: dict) -> None:
+def _write_derived(conn: sqlite3.Connection, recipe_id: int, data: RecipeData) -> None:
     values = _derived(data)
     assignments = ", ".join(f"{c} = :{c}" for c in values)
     conn.execute(f"UPDATE recipes SET {assignments} WHERE id = :id", {**values, "id": recipe_id})
 
 
-def _row_to_recipe(row: sqlite3.Row) -> dict:
+def _row_to_recipe(row: sqlite3.Row) -> StoredRecipe:
     return {"id": row["id"], "created_at": row["created_at"], "data": json.loads(row["data"])}
 
 
-def insert_recipe(conn: sqlite3.Connection, source_url: str, data: dict) -> int | None:
+def insert_recipe(conn: sqlite3.Connection, source_url: str, data: RecipeData) -> int | None:
     """Saves a new recipe and returns its id, or ``None`` if ``source_url`` is already saved."""
     values = {
         "source_url": source_url,
@@ -116,10 +118,12 @@ def insert_recipe(conn: sqlite3.Connection, source_url: str, data: dict) -> int 
         if "recipes.source_url" in str(exc):
             return None
         raise
+    if cur.lastrowid is None:
+        raise RuntimeError("INSERT returned no row id")
     return cur.lastrowid
 
 
-def update_recipe(conn: sqlite3.Connection, recipe_id: int, data: dict) -> None:
+def update_recipe(conn: sqlite3.Connection, recipe_id: int, data: RecipeData) -> None:
     with conn:
         conn.execute(
             "UPDATE recipes SET data = ? WHERE id = ?",
@@ -132,17 +136,13 @@ def all_sources(conn: sqlite3.Connection) -> list[tuple[int, str]]:
     return [(r["id"], r["source_url"]) for r in conn.execute("SELECT id, source_url FROM recipes")]
 
 
-def get_recipe(conn: sqlite3.Connection, recipe_id: int) -> dict | None:
+def get_recipe(conn: sqlite3.Connection, recipe_id: int) -> StoredRecipe | None:
     row = conn.execute("SELECT id, created_at, data FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
     return _row_to_recipe(row) if row else None
 
 
-def get_by_url(conn: sqlite3.Connection, *urls: str) -> dict | None:
-    placeholders = ",".join("?" * len(urls))
-    row = conn.execute(
-        f"SELECT id, created_at, data FROM recipes WHERE source_url IN ({placeholders})",
-        urls,
-    ).fetchone()
+def get_by_url(conn: sqlite3.Connection, url: str) -> StoredRecipe | None:
+    row = conn.execute("SELECT id, created_at, data FROM recipes WHERE source_url = ?", (url,)).fetchone()
     return _row_to_recipe(row) if row else None
 
 
@@ -159,13 +159,13 @@ def list_recipes(
     author: str | None = None,
     site: str | None = None,
     limit: int | None = None,
-) -> tuple[int, list[dict]]:
+) -> tuple[int, list[dict[str, Any]]]:
     """Recipes matching the filters, most recent first.
 
     Returns the total number of matches and the items, capped at ``limit`` if given.
     """
     where: list[str] = []
-    params: dict[str, str] = {}
+    params: dict[str, str | int] = {}
     if q and fold(q):
         # SQLite's LIKE only ignores case for ASCII, so both the column and the
         # term are normalized (no accents, lowercase) before comparing.
@@ -199,37 +199,38 @@ def list_recipes(
     return total, items
 
 
-def list_categories(conn: sqlite3.Connection) -> list[dict]:
+def list_categories(conn: sqlite3.Connection) -> list[NamedCountItem]:
     """Categories in use, with their most common spelling and recipe count."""
     rows = conn.execute(
         "SELECT recipes.id, json_extract(value, '$.slug') AS slug, json_extract(value, '$.name') AS name"
         " FROM recipes, json_each(recipes.categories)"
     ).fetchall()
-    names: dict[str, Counter] = {}
+    names: dict[str, Counter[str]] = {}
     recipes: dict[str, set[int]] = {}
     for row in rows:
         names.setdefault(row["slug"], Counter())[row["name"]] += 1
         recipes.setdefault(row["slug"], set()).add(row["id"])
-    result = [
-        {"slug": slug, "name": names[slug].most_common(1)[0][0], "count": len(ids)}
-        for slug, ids in recipes.items()
-    ]
-    return sorted(result, key=lambda c: (-c["count"], c["name"].casefold()))
+    return _ranked(names, {slug: len(ids) for slug, ids in recipes.items()})
 
 
-def list_facet(conn: sqlite3.Connection, column: str) -> list[dict]:
-    """Distinct values of a ``{name, slug}`` column (``author`` or ``site``) with counts."""
-    if column not in ("author", "site"):
+def list_facet(conn: sqlite3.Connection, column: Literal["author", "site"]) -> list[NamedCountItem]:
+    """Distinct values of a ``{name, slug}`` column with recipe counts."""
+    if column not in ("author", "site"):  # interpolated into SQL below
         raise ValueError(column)
     rows = conn.execute(
         f"SELECT json_extract({column}, '$.slug') AS slug, json_extract({column}, '$.name') AS name"
         f" FROM recipes WHERE json_extract({column}, '$.slug') IS NOT NULL"
     ).fetchall()
-    names: dict[str, Counter] = {}
+    names: dict[str, Counter[str]] = {}
     for row in rows:
         names.setdefault(row["slug"], Counter())[row["name"]] += 1
-    result = [
-        {"slug": slug, "name": counter.most_common(1)[0][0], "count": sum(counter.values())}
-        for slug, counter in names.items()
+    return _ranked(names, {slug: counter.total() for slug, counter in names.items()})
+
+
+def _ranked(names: dict[str, Counter[str]], counts: dict[str, int]) -> list[NamedCountItem]:
+    """One item per slug, named by its most common spelling; most frequent first, then by name."""
+    items: list[NamedCountItem] = [
+        {"name": names[slug].most_common(1)[0][0], "slug": slug, "count": count}
+        for slug, count in counts.items()
     ]
-    return sorted(result, key=lambda c: (-c["count"], c["name"].casefold()))
+    return sorted(items, key=lambda c: (-c["count"], c["name"].casefold()))
