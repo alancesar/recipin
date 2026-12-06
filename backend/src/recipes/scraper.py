@@ -52,7 +52,9 @@ def scrape(url: str, *, timeout: float = 15.0) -> dict:
         raise NotARecipeError("page without a title, ingredients or instructions")
 
     schema = getattr(scraper.schema, "data", None) or {}
-    categories = [c.strip() for c in _as_list(schema.get("recipeCategory")) if isinstance(c, str) and c.strip()]
+    categories = [
+        c.strip() for c in _as_list(schema.get("recipeCategory")) if isinstance(c, str) and c.strip()
+    ]
     if categories:
         data["categories"] = categories
     add_sections(data, schema, scraper.soup)

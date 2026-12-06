@@ -14,10 +14,10 @@ from . import db, scraper
 from .normalize import author_item, category_items, site_item, slugify
 from .schemas import (
     CategoryCount,
-    NamedCount,
     ErrorResponse,
     IngredientGroup,
     InstructionGroup,
+    NamedCount,
     Recipe,
     RecipeCreate,
     RecipeList,
@@ -118,12 +118,8 @@ def health() -> dict:
 @app.get("/recipes", response_model=RecipeList)
 def list_recipes(
     conn: Conn,
-    category: Annotated[
-        str | None, Query(description="Category slug, e.g. `bolos-e-tortas-doces`")
-    ] = None,
-    q: Annotated[
-        str | None, Query(description="Part of the title; ignores accents and case")
-    ] = None,
+    category: Annotated[str | None, Query(description="Category slug, e.g. `bolos-e-tortas-doces`")] = None,
+    q: Annotated[str | None, Query(description="Part of the title; ignores accents and case")] = None,
     author: Annotated[str | None, Query(description="Author slug, e.g. `panelinha`")] = None,
     site: Annotated[
         str | None, Query(description="Site slug (from the domain), e.g. `tudogostoso-com-br`")

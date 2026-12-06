@@ -126,7 +126,12 @@ def test_recipe_with_sections(client, monkeypatch):
     body = client.post("/recipes", json={"url": PANELINHA_URL}).json()
 
     assert body["title"] == "Drinque de sidra com flor de laranja"
-    assert [c["name"] for c in body["categories"]] == ["Bebidas", "Drinques", "Happy hour", "Bebidas para brindar"]
+    assert [c["name"] for c in body["categories"]] == [
+        "Bebidas",
+        "Drinques",
+        "Happy hour",
+        "Bebidas para brindar",
+    ]
     assert body["ingredient_groups"] == [
         {"name": "PARA O GELO DE LARANJA", "ingredients": ["2 laranjas-baía"]},
         {
@@ -177,7 +182,7 @@ def tudogostoso_html() -> str:
     }
     return (
         f'<html><head><script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script></head>'
-        '<body><ul><li>2 ovos</li><li>300 g de carne moída</li></ul>'
+        "<body><ul><li>2 ovos</li><li>300 g de carne moída</li></ul>"
         '<h3 class="recipe-steps-title">Massa</h3></body></html>'
     )
 
@@ -187,7 +192,10 @@ def test_named_steps_open_sections(client, monkeypatch):
     body = client.post("/recipes", json={"url": TUDOGOSTOSO_URL}).json()
 
     assert body["instruction_groups"] == [
-        {"name": "Massa", "steps": ["Bata no liquidificador os ovos e o leite.", "Frite a massa dos dois lados."]},
+        {
+            "name": "Massa",
+            "steps": ["Bata no liquidificador os ovos e o leite.", "Frite a massa dos dois lados."],
+        },
         {"name": "Recheio", "steps": ["Doure a cebola e acrescente a carne."]},
         {"name": "Montagem", "steps": ["Recheie as panquecas e enrole."]},
     ]

@@ -43,7 +43,7 @@ def fold(text: str) -> str:
 
 
 def slugify(text: str) -> str:
-    """"Bebidas para brindar" → "bebidas-para-brindar"; "Pães & Salgados" → "paes-salgados"."""
+    """ "Bebidas para brindar" → "bebidas-para-brindar"; "Pães & Salgados" → "paes-salgados"."""
     return re.sub(r"[^a-z0-9]+", "-", fold(text)).strip("-")
 
 
@@ -86,7 +86,7 @@ def site_item(data: dict) -> dict | None:
     host = (data.get("host") or "").strip().lower()
     host = host.removeprefix("www.")
     raw = data.get("site_name") if isinstance(data.get("site_name"), str) else ""
-    name = re.split(r"\s+[-|–—:]\s+", raw.strip())[0].strip() if raw.strip() else ""
+    name = re.split(r"\s+[-|\u2013\u2014:]\s+", raw.strip())[0].strip() if raw.strip() else ""
     name = _clean_name(name) or host
     slug = slugify(host or name)
     return {"name": name, "slug": slug} if slug else None

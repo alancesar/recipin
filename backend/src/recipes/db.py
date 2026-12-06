@@ -125,9 +125,7 @@ def all_sources(conn: sqlite3.Connection) -> list[tuple[int, str]]:
 
 
 def get_recipe(conn: sqlite3.Connection, recipe_id: int) -> dict | None:
-    row = conn.execute(
-        "SELECT id, created_at, data FROM recipes WHERE id = ?", (recipe_id,)
-    ).fetchone()
+    row = conn.execute("SELECT id, created_at, data FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
     return _row_to_recipe(row) if row else None
 
 
@@ -184,13 +182,11 @@ def list_recipes(
         limit_clause = "LIMIT :limit"
         params["limit"] = limit
     rows = conn.execute(
-        f"SELECT {SUMMARY_COLUMNS} FROM recipes {clause}"
-        f" ORDER BY created_at DESC, id DESC {limit_clause}",
+        f"SELECT {SUMMARY_COLUMNS} FROM recipes {clause} ORDER BY created_at DESC, id DESC {limit_clause}",
         params,
     ).fetchall()
     items = [
-        {**dict(row), **{c: json.loads(row[c]) for c in ("categories", "author", "site")}}
-        for row in rows
+        {**dict(row), **{c: json.loads(row[c]) for c in ("categories", "author", "site")}} for row in rows
     ]
     return total, items
 
@@ -211,7 +207,6 @@ def list_categories(conn: sqlite3.Connection) -> list[dict]:
         for slug, ids in recipes.items()
     ]
     return sorted(result, key=lambda c: (-c["count"], c["name"].casefold()))
-
 
 
 def list_facet(conn: sqlite3.Connection, column: str) -> list[dict]:
