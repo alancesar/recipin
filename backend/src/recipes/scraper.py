@@ -5,7 +5,7 @@ from __future__ import annotations
 import html as html_lib
 import logging
 import re
-from typing import Any
+from typing import Any, NamedTuple
 
 import requests
 from bs4 import BeautifulSoup
@@ -66,16 +66,35 @@ def fetch_html(url: str, timeout: float) -> str:
     return response.text
 
 
-def scrape(url: str, *, timeout: float = 15.0) -> RecipeData:
-    """Downloads the URL and returns the recipe JSON.
-
-    Raises ``FetchError`` or ``NotARecipeError`` (both ``ScrapeError``).
-    """
+def fetch(url: str, *, timeout: float = 15.0) -> str:
+    """Downloads the page. Raises ``FetchError``."""
     try:
-        html = fetch_html(url, timeout)
+        return fetch_html(url, timeout)
     except requests.RequestException as exc:
         raise FetchError(str(exc)) from exc
 
+
+class Scraped(NamedTuple):
+    data: RecipeData
+    html: str
+    """The whole page, kept as the source the recipe can be parsed again from."""
+
+
+def scrape(url: str, *, timeout: float = 15.0) -> Scraped:
+    """Downloads the URL and returns the recipe JSON along with the page HTML.
+
+    Raises ``FetchError`` or ``NotARecipeError`` (both ``ScrapeError``).
+    """
+    html = fetch(url, timeout=timeout)
+    return Scraped(parse(html, url), html)
+
+
+def parse(html: str, url: str) -> RecipeData:
+    """Extracts the recipe JSON from a page's HTML, without network access.
+
+    ``url`` is the page address, which recipe-scrapers uses to pick the site's
+    scraper. Raises ``NotARecipeError``.
+    """
     try:
         scraper = scrape_html(html, org_url=url, supported_only=False)
         data: RecipeData = scraper.to_json()  # type: ignore[no-untyped-call]

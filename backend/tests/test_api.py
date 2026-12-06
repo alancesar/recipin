@@ -1,5 +1,7 @@
 """HTTP API: creating, listing, filtering and reading recipes."""
 
+import json
+
 import pytest
 import requests
 
@@ -26,13 +28,13 @@ def test_create_when_another_request_saved_it_first(client, monkeypatch, sample,
     """Two requests for the same URL: the other one inserts right before this one."""
     real_insert = db.insert_recipe
 
-    def insert_after_another_request(conn, source_url, data):
+    def insert_after_another_request(conn, source_url, data, html):
         other = db.connect()
         try:
-            real_insert(other, source_url, data)
+            real_insert(other, source_url, data, html)
         finally:
             other.close()
-        return real_insert(conn, source_url, data)
+        return real_insert(conn, source_url, data, html)
 
     scrape_returns(sample)
     monkeypatch.setattr(db, "insert_recipe", insert_after_another_request)
@@ -40,6 +42,26 @@ def test_create_when_another_request_saved_it_first(client, monkeypatch, sample,
     assert r.status_code == 200
     assert r.json()["title"] == "Bolo de cenoura"
     assert client.get("/recipes").json()["count"] == 1
+
+
+def test_create_stores_the_page(client, fetch_returns):
+    ld = {
+        "@context": "https://schema.org",
+        "@type": "Recipe",
+        "name": "Bolo de cenoura",
+        "recipeIngredient": ["3 cenouras"],
+        "recipeInstructions": "Bata tudo e asse.",
+    }
+    html = f'<html><head><script type="application/ld+json">{json.dumps(ld)}</script></head></html>'
+    fetch_returns(html)
+    recipe_id = client.post("/recipes", json={"url": URL}).json()["id"]
+    conn = db.connect()
+    try:
+        assert db.get_html(conn, recipe_id) == html
+    finally:
+        conn.close()
+    # the page stays out of the API responses
+    assert "html" not in client.get(f"/recipes/{recipe_id}").json()
 
 
 def test_list_most_recent_first(client, add):

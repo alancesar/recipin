@@ -1,13 +1,19 @@
-"""SQLite persistence: each recipe is stored as a JSON document."""
+"""SQLite persistence.
+
+Each recipe keeps the page it came from (``html``, gzip-compressed) as the source
+of truth. The recipe JSON (``data``) and the search columns derived from it are a
+cache of parsing that page, rebuilt by ``recipes-reparse``.
+"""
 
 from __future__ import annotations
 
+import gzip
 import json
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import closing
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 from .config import get_settings
 from .normalize import author_item, category_items, fold, site_item
@@ -18,6 +24,7 @@ CREATE TABLE IF NOT EXISTS recipes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source_url TEXT NOT NULL UNIQUE,
     data TEXT NOT NULL CHECK (json_valid(data)),
+    html BLOB,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS recipes_created_at ON recipes (created_at DESC);
@@ -80,6 +87,9 @@ def init_db() -> None:
 
 def _migrate(conn: sqlite3.Connection) -> None:
     existing = {row["name"] for row in conn.execute("PRAGMA table_info(recipes)")}
+    if "html" not in existing:
+        # Stays NULL until the page is downloaded again (recipes-refresh --missing-html).
+        conn.execute("ALTER TABLE recipes ADD COLUMN html BLOB")
     for column in DERIVED_COLUMNS:
         if column not in existing:
             conn.execute(f"ALTER TABLE recipes ADD COLUMN {column} TEXT")
@@ -98,15 +108,31 @@ def _write_derived(conn: sqlite3.Connection, recipe_id: int, data: RecipeData) -
     conn.execute(f"UPDATE recipes SET {assignments} WHERE id = :id", {**values, "id": recipe_id})
 
 
+def _compress(html: str) -> bytes:
+    return gzip.compress(html.encode("utf-8"))
+
+
+def _decompress(blob: bytes) -> str:
+    return gzip.decompress(blob).decode("utf-8")
+
+
 def _row_to_recipe(row: sqlite3.Row) -> StoredRecipe:
     return {"id": row["id"], "created_at": row["created_at"], "data": json.loads(row["data"])}
 
 
-def insert_recipe(conn: sqlite3.Connection, source_url: str, data: RecipeData) -> int | None:
-    """Saves a new recipe and returns its id, or ``None`` if ``source_url`` is already saved."""
-    values = {
+def _dump(data: RecipeData) -> str:
+    return json.dumps(data, ensure_ascii=False, default=str)
+
+
+def insert_recipe(conn: sqlite3.Connection, source_url: str, data: RecipeData, html: str) -> int | None:
+    """Saves a new recipe with the page it was parsed from.
+
+    Returns its id, or ``None`` if ``source_url`` is already saved.
+    """
+    values: dict[str, str | bytes] = {
         "source_url": source_url,
-        "data": json.dumps(data, ensure_ascii=False, default=str),
+        "data": _dump(data),
+        "html": _compress(html),
         **_derived(data),
     }
     columns = ", ".join(values)
@@ -123,17 +149,32 @@ def insert_recipe(conn: sqlite3.Connection, source_url: str, data: RecipeData) -
     return cur.lastrowid
 
 
-def update_recipe(conn: sqlite3.Connection, recipe_id: int, data: RecipeData) -> None:
+def update_recipe(
+    conn: sqlite3.Connection, recipe_id: int, data: RecipeData, html: str | None = None
+) -> None:
+    """Replaces the recipe JSON and its derived columns; also the stored page if ``html`` is given."""
     with conn:
-        conn.execute(
-            "UPDATE recipes SET data = ? WHERE id = ?",
-            (json.dumps(data, ensure_ascii=False, default=str), recipe_id),
-        )
+        conn.execute("UPDATE recipes SET data = ? WHERE id = ?", (_dump(data), recipe_id))
+        if html is not None:
+            conn.execute("UPDATE recipes SET html = ? WHERE id = ?", (_compress(html), recipe_id))
         _write_derived(conn, recipe_id, data)
 
 
-def all_sources(conn: sqlite3.Connection) -> list[tuple[int, str]]:
-    return [(r["id"], r["source_url"]) for r in conn.execute("SELECT id, source_url FROM recipes")]
+class Source(NamedTuple):
+    id: int
+    url: str
+    has_html: bool
+
+
+def all_sources(conn: sqlite3.Connection) -> list[Source]:
+    rows = conn.execute("SELECT id, source_url, html IS NOT NULL AS has_html FROM recipes ORDER BY id")
+    return [Source(r["id"], r["source_url"], bool(r["has_html"])) for r in rows]
+
+
+def get_html(conn: sqlite3.Connection, recipe_id: int) -> str | None:
+    """The stored page of a recipe, or ``None`` if it has none (or doesn't exist)."""
+    row = conn.execute("SELECT html FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+    return _decompress(row["html"]) if row and row["html"] is not None else None
 
 
 def get_recipe(conn: sqlite3.Connection, recipe_id: int) -> StoredRecipe | None:

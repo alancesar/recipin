@@ -126,7 +126,7 @@ def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Reci
         return presenters.to_recipe(existing)
 
     try:
-        data = scraper.scrape(url)
+        data, html = scraper.scrape(url)
     except scraper.FetchError as exc:
         logger.warning("Could not fetch %s: %s", url, exc)
         raise HTTPException(
@@ -149,7 +149,7 @@ def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Reci
         response.status_code = status.HTTP_200_OK
         return presenters.to_recipe(existing)
 
-    recipe_id = db.insert_recipe(conn, source_url, data)
+    recipe_id = db.insert_recipe(conn, source_url, data, html)
     if recipe_id is None:
         # Another request saved the same URL between the lookup and the insert.
         response.status_code = status.HTTP_200_OK
