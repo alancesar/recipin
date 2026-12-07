@@ -4,6 +4,7 @@ An app that saves recipes from the original site's link ("pin" as in bookmarking
 
 - `backend/`: FastAPI + SQLite (Python, `uv`), package `recipes`. Imports recipes with recipe-scrapers and stores the original page (gzip, the source of truth), the recipe JSON parsed from it and columns derived for search (`categories`, `title_search`, `author`, `site`), migrated automatically on startup. Details in `backend/README.md`.
 - `frontend/`: Vite + React + TypeScript + Tailwind v4, TanStack Query and react-router. Vite proxies `/api` to the backend (`API_PROXY_TARGET`, default `http://127.0.0.1:8000`).
+- Docker (`compose.yaml`): `api` (backend image) and `web` (nginx serving the frontend build and proxying `/api` to `api`, `frontend/nginx.conf`), one port (`RECIPES_PORT`, default 8080), SQLite in the `recipes-data` volume.
 
 ## Commands
 
@@ -15,6 +16,7 @@ cd backend && uv run recipes-reparse  # parses the stored pages again, offline (
 cd backend && uv run recipes-refresh  # downloads the saved recipes again (accepts ids, --missing-html)
 cd frontend && npm run dev            # app on :5173
 cd frontend && npm run build && npm run lint
+docker compose up --build             # whole app on :8080
 ```
 
 ## Design

@@ -42,6 +42,23 @@ cd frontend && npm install && npm run dev   # app on http://localhost:5173
 The frontend proxies `/api` to the backend. Point it elsewhere with
 `API_PROXY_TARGET`.
 
+## Running with Docker
+
+```sh
+docker compose up --build        # app on http://localhost:8080
+```
+
+Two containers: `web` (nginx) serves the frontend build and proxies `/api` to
+`api` (the FastAPI backend), so everything runs on one port. Only `web` is
+published; change its port with `RECIPES_PORT=3000 docker compose up`. The
+SQLite database lives in the `recipes-data` volume (`docker compose down -v`
+deletes it). The maintenance commands run inside the `api` container:
+
+```sh
+docker compose exec api recipes-reparse
+docker compose exec api recipes-refresh --missing-html
+```
+
 ## Tests and checks
 
 ```sh
