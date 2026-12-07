@@ -24,15 +24,15 @@ Environment variables (read by `Settings` in `config.py`):
 
 | Method | Route | Use |
 |---|---|---|
-| `GET` | `/recipes` | Library: `{count, items}`, most recent first. Combinable filters: `?category=`, `?author=`, `?site=` (slugs) and `?q=<part of the title>`. `?limit=` caps the items (`count` is still the total) |
-| `POST` | `/recipes` | Imports `{ "url": "..." }`. `201` if new, `200` if it already existed. Saved under the page's canonical URL when it is on the same site, otherwise under the given URL |
-| `GET` | `/recipes/{id}` | Full recipe, with grouped ingredients and instructions |
-| `GET` | `/categories` | Categories in use: `[{name, slug, count}]` |
-| `GET` | `/authors` | Authors: `[{name, slug, count}]` |
-| `GET` | `/sites` | Source sites: `[{name, slug, count}]` |
-| `GET` | `/health` | Healthcheck |
+| `GET` | `/api/recipes` | Library: `{count, items}`, most recent first. Combinable filters: `?category=`, `?author=`, `?site=` (slugs) and `?q=<part of the title>`. `?limit=` caps the items (`count` is still the total) |
+| `POST` | `/api/recipes` | Imports `{ "url": "..." }`. `201` if new, `200` if it already existed. Saved under the page's canonical URL when it is on the same site, otherwise under the given URL |
+| `GET` | `/api/recipes/{id}` | Full recipe, with grouped ingredients and instructions |
+| `GET` | `/api/categories` | Categories in use: `[{name, slug, count}]` |
+| `GET` | `/api/authors` | Authors: `[{name, slug, count}]` |
+| `GET` | `/api/sites` | Source sites: `[{name, slug, count}]` |
+| `GET` | `/api/health` | Healthcheck |
 
-`POST /recipes` errors come as `{"detail": {"code", "message"}}`. The
+`POST /api/recipes` errors come as `{"detail": {"code", "message"}}`. The
 `message` is in Portuguese because the frontend shows it to the user:
 
 - `422 recipe_not_found`: the page has no recognizable recipe
@@ -43,10 +43,10 @@ If two requests save the same URL at the same time, the second one gets `200`
 with the recipe the first one saved.
 
 ```sh
-curl -X POST localhost:8000/recipes -H 'content-type: application/json' \
+curl -X POST localhost:8000/api/recipes -H 'content-type: application/json' \
   -d '{"url":"https://www.tudogostoso.com.br/receita/23-bolo-de-cenoura.html"}'
-curl localhost:8000/recipes
-curl localhost:8000/recipes/1
+curl localhost:8000/api/recipes
+curl localhost:8000/api/recipes/1
 ```
 
 ## Database

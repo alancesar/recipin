@@ -29,7 +29,7 @@ def test_migrates_old_database(tmp_path, use_db, sample):
 
     use_db(path)
     with TestClient(app) as c:
-        assert c.get("/recipes", params={"category": "carnes"}).json()["count"] == 1
+        assert c.get("/api/recipes", params={"category": "carnes"}).json()["count"] == 1
     conn = db.connect()
     try:
         # saved before pages were stored: no page until recipes-refresh --missing-html

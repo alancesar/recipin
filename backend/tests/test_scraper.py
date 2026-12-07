@@ -34,7 +34,7 @@ def sections_html() -> str:
 
 def test_recipe_with_sections(client, fetch_returns):
     fetch_returns(sections_html())
-    body = client.post("/recipes", json={"url": PANELINHA_URL}).json()
+    body = client.post("/api/recipes", json={"url": PANELINHA_URL}).json()
 
     assert body["title"] == "Drinque de sidra com flor de laranja"
     assert [c["name"] for c in body["categories"]] == [
@@ -61,7 +61,7 @@ def test_recipe_with_sections(client, fetch_returns):
 
 def test_sections_without_html_headings_keep_single_ingredient_group(client, fetch_returns):
     fetch_returns(page(SECTIONS_LD))
-    body = client.post("/recipes", json={"url": PANELINHA_URL}).json()
+    body = client.post("/api/recipes", json={"url": PANELINHA_URL}).json()
 
     assert [g["name"] for g in body["ingredient_groups"]] == [None]
     assert [g["name"] for g in body["instruction_groups"]] == ["PARA O GELO DE LARANJA", "PARA O DRINQUE"]
@@ -97,7 +97,7 @@ def tudogostoso_html() -> str:
 
 def test_named_steps_open_sections(client, fetch_returns):
     fetch_returns(tudogostoso_html())
-    body = client.post("/recipes", json={"url": TUDOGOSTOSO_URL}).json()
+    body = client.post("/api/recipes", json={"url": TUDOGOSTOSO_URL}).json()
 
     assert body["instruction_groups"] == [
         {
@@ -154,7 +154,7 @@ def test_recipe_texts_without_html_entities(client, fetch_returns):
         ],
     }
     fetch_returns(page(ld))
-    body = client.post("/recipes", json={"url": "https://receitas.example.com/carrot-cake"}).json()
+    body = client.post("/api/recipes", json={"url": "https://receitas.example.com/carrot-cake"}).json()
 
     assert body["title"] == "Mom's Carrot Cake"
     assert body["description"] == "It's a shortcut."
@@ -211,7 +211,7 @@ def test_emphasized_items_open_sections(client, fetch_returns):
     }
     fetch_returns(page(ld))
     url = "https://anamariabraga.globo.com/receita/torta-doce-de-abobora/"
-    body = client.post("/recipes", json={"url": url}).json()
+    body = client.post("/api/recipes", json={"url": url}).json()
 
     assert body["ingredient_groups"] == [
         {"name": "Recheio", "ingredients": ["600 g de abóbora", "4 ovos"]},
@@ -260,7 +260,7 @@ def test_placeholder_image_is_dropped(client, fetch_returns):
     }
     fetch_returns(page(ld).replace("<head>", '<head><meta property="og:image" content="None">'))
     url = "https://receitas.globo.com/tipos-de-prato/bolos/bolo-frio-de-bolacha.ghtml"
-    body = client.post("/recipes", json={"url": url}).json()
+    body = client.post("/api/recipes", json={"url": url}).json()
 
     assert body["title"] == "Bolo frio de bolacha"
     assert body["image"] is None
