@@ -98,7 +98,7 @@ def add(
 
     def add(n: int, **fields: Any) -> int:
         scrape_returns(dict(sample, canonical_url=f"https://x.com/{n}", **fields))
-        recipe_id: int = client.post("/recipes", json={"url": f"https://x.com/{n}"}).json()["id"]
+        recipe_id: int = client.post("/api/recipes", json={"url": f"https://x.com/{n}"}).json()["id"]
         return recipe_id
 
     return add

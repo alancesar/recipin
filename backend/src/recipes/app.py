@@ -11,7 +11,7 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 import uvicorn
-from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import db, presenters, scraper
@@ -45,13 +45,15 @@ logger = logging.getLogger(__name__)
 
 Conn = Annotated[sqlite3.Connection, Depends(db.get_connection)]
 
+router = APIRouter(prefix="/api")
 
-@app.get("/health")
+
+@router.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/recipes", response_model=RecipeList)
+@router.get("/recipes", response_model=RecipeList)
 def list_recipes(
     conn: Conn,
     category: Annotated[str | None, Query(description="Category slug, e.g. `bolos-e-tortas-doces`")] = None,
@@ -75,25 +77,25 @@ def list_recipes(
     return RecipeList(count=count, items=[RecipeSummary(**row) for row in rows])
 
 
-@app.get("/categories", response_model=list[NamedCount])
+@router.get("/categories", response_model=list[NamedCount])
 def list_categories(conn: Conn) -> list[NamedCount]:
     """Categories in use in the library, most frequent first."""
     return [NamedCount(**c) for c in db.list_categories(conn)]
 
 
-@app.get("/authors", response_model=list[NamedCount])
+@router.get("/authors", response_model=list[NamedCount])
 def list_authors(conn: Conn) -> list[NamedCount]:
     """Authors with recipes in the library."""
     return [NamedCount(**a) for a in db.list_facet(conn, "author")]
 
 
-@app.get("/sites", response_model=list[NamedCount])
+@router.get("/sites", response_model=list[NamedCount])
 def list_sites(conn: Conn) -> list[NamedCount]:
     """Sites the recipes come from."""
     return [NamedCount(**s) for s in db.list_facet(conn, "site")]
 
 
-@app.get(
+@router.get(
     "/recipes/{recipe_id}",
     response_model=Recipe,
     responses={404: {"model": ErrorResponse}},
@@ -108,7 +110,7 @@ def get_recipe(recipe_id: int, conn: Conn) -> Recipe:
     return presenters.to_recipe(row)
 
 
-@app.post(
+@router.post(
     "/recipes",
     response_model=Recipe,
     status_code=status.HTTP_201_CREATED,
@@ -161,6 +163,9 @@ def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Reci
     if row is None:
         raise RuntimeError(f"recipe for {source_url} vanished right after being saved")
     return presenters.to_recipe(row)
+
+
+app.include_router(router)
 
 
 def _site_host(url: str) -> str:
