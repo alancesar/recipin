@@ -1,0 +1,39 @@
+# ReciPin
+
+An app that saves recipes from the original site's link ("pin" as in bookmarking). Repository: https://github.com/alancesar/recipin (private). A monorepo in two parts:
+
+- `backend/`: FastAPI + SQLite (Python, `uv`), package `recipes`. Imports recipes with recipe-scrapers and stores the original page (gzip, the source of truth), the recipe JSON parsed from it and columns derived for search (`categories`, `title_search`, `author`, `site`), migrated automatically on startup. Details in `backend/README.md`.
+- `frontend/`: Vite + React + TypeScript + Tailwind v4, TanStack Query and react-router. Vite proxies `/api` to the backend (`API_PROXY_TARGET`, default `http://127.0.0.1:8000`).
+- Docker (`compose.yaml`): `api` (backend image) and `web` (nginx serving the frontend build and proxying `/api` to `api`, `frontend/nginx.conf`), one port (`RECIPES_PORT`, default 8080), SQLite in the `recipes-data` volume.
+
+## Commands
+
+```bash
+cd backend && uv run recipes          # API on :8000
+cd backend && uv run pytest           # tests
+cd backend && uv run ruff check && uv run ruff format --check && uv run mypy src  # lint, format, types
+cd backend && uv run recipes-reparse  # parses the stored pages again, offline (accepts ids)
+cd backend && uv run recipes-refresh  # downloads the saved recipes again (accepts ids, --missing-html)
+cd frontend && npm run dev            # app on :5173
+cd frontend && npm run build && npm run lint
+docker compose up --build             # whole app on :8080
+```
+
+## Design
+
+The design lives in Paper, in the file "ReciPin — App": https://app.paper.design/file/01M94FC7MP1AJQ7F9CXGKXETM4/p-3-0
+
+- Pages: "Design system" (tokens), "Mobile" (artboards 01–21) and "Desktop" (artboards D1–D21). Artboards are numbered in the order of the user journey and laid out in one row per section (first access and adding a recipe, library, recipe, all recipes, invalid address). The same number is the same screen on both pages; mobile splits the recipe tabs into 11a/11b and 12a/12b.
+- The tokens in `frontend/src/index.css` (`@theme`) come from Paper. Read values with `get_jsx`/`get_computed_styles`, never from a screenshot.
+- **Every visual change in the frontend must be reflected in Paper.** When creating or changing a screen, component, state or visible text, update the matching artboards (desktop and mobile) or create a new artboard in its section's row and renumber the artboards after it so the order still follows the journey. Check the result with a screenshot.
+
+## Language
+
+- **Everything is in English except the user interface.** Code (identifiers, comments, docstrings, test names, CLI output), documentation (READMEs, this file) and commit messages are written in English.
+- **The interface stays in Portuguese:** text visible on screen, `aria-label`s, the API error `message`s the frontend shows, and the frontend's routes and URL parameters (`/receitas`, `categoria`, `autor`, `site`, `q`). The API itself uses English names (`category`, `author`...).
+- Recipe data (titles, categories, sample JSON in tests) stays as the sites publish it.
+
+## Conventions
+
+- One commit per logical change.
+- Every recipe used in tests (sample JSON, stored pages in `backend/tests/pages/`) must be credited in the "Recipes used in tests" table of the root `README.md`, with a link to the original, the site and how it is used. Add the row in the same change that adds the recipe.
