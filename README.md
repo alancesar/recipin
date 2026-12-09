@@ -50,13 +50,33 @@ docker compose up --build        # app on http://localhost:8080
 
 Two containers: `web` (nginx) serves the frontend build and proxies `/api` to
 `api` (the FastAPI backend), so everything runs on one port. Only `web` is
-published; change its port with `RECIPES_PORT=3000 docker compose up`. The
-SQLite database lives in the `recipes-data` volume (`docker compose down -v`
-deletes it). The maintenance commands run inside the `api` container:
+published; change its port with `RECIPES_PORT=3000 docker compose up`.
+
+The `recipes-data` volume is mounted at `/data` in `api`, and the SQLite
+database lives at `/data/db/recipes.db` inside it (an existing
+`/data/recipes.db` from older setups is moved there on startup). It survives
+`docker compose down` and image rebuilds; only `docker compose down -v` deletes
+the volume.
+
+The maintenance commands run inside the `api` container:
 
 ```sh
 docker compose exec api recipes-reparse
 docker compose exec api recipes-refresh --missing-html
+```
+
+To back up and restore the database directory in the volume:
+
+```sh
+# Back up /data/db from the recipes-data volume
+docker compose stop api
+docker compose run --rm --no-deps -T api tar -czf - -C /data db > recipes-backup.tar.gz
+docker compose start api
+
+# Restore into the volume (also works on a fresh setup)
+docker compose stop api
+docker compose run --rm --no-deps -T api sh -c 'rm -rf /data/db && tar -xzf - -C /data' < recipes-backup.tar.gz
+docker compose up -d
 ```
 
 ## Tests and checks

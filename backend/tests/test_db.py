@@ -105,3 +105,89 @@ def test_update_keeps_the_page_unless_given(conn, sample):
 
     db.update_recipe(conn, recipe_id, sample, "<html>nova</html>")
     assert db.get_html(conn, recipe_id) == "<html>nova</html>"
+
+
+def test_init_db_creates_missing_parent_directory(tmp_path, use_db):
+    target = tmp_path / "nested" / "db" / "recipes.db"
+    use_db(target)
+    db.init_db()
+    assert target.is_file()
+
+
+def test_migrates_legacy_volume_database(tmp_path, monkeypatch, use_db, sample):
+    """An existing ``/data/recipes.db`` (and sidecars) moves to ``/data/db/recipes.db``."""
+    volume = tmp_path / "data"
+    volume.mkdir()
+    legacy = volume / "recipes.db"
+
+    use_db(legacy)
+    db.init_db()
+    legacy_conn = db.connect()
+    try:
+        db.insert_recipe(legacy_conn, URL, sample, PAGE)
+    finally:
+        legacy_conn.close()
+    (volume / "recipes.db-wal").write_bytes(b"")
+
+    target = volume / "db" / "recipes.db"
+    monkeypatch.setattr(db, "DOCKER_VOLUME_DIR", volume)
+    use_db(target)
+
+    with TestClient(app) as c:
+        assert c.get("/api/recipes").json()["count"] == 1
+    assert target.is_file()
+    assert not legacy.exists()
+    assert not (volume / "recipes.db-wal").exists()
+    assert (volume / "db" / "recipes.db-wal").is_file()
+
+
+def test_does_not_overwrite_existing_target_with_legacy_database(tmp_path, monkeypatch, use_db, sample):
+    volume = tmp_path / "data"
+    legacy = volume / "recipes.db"
+    target = volume / "db" / "recipes.db"
+
+    use_db(legacy)
+    db.init_db()
+
+    use_db(target)
+    db.init_db()
+    target_conn = db.connect()
+    try:
+        db.insert_recipe(target_conn, URL, sample, PAGE)
+    finally:
+        target_conn.close()
+
+    monkeypatch.setattr(db, "DOCKER_VOLUME_DIR", volume)
+    db.init_db()
+    target_conn = db.connect()
+    try:
+        assert len(db.all_sources(target_conn)) == 1
+    finally:
+        target_conn.close()
+    assert legacy.is_file()
+
+
+def test_local_subdirectory_does_not_move_parent_database(tmp_path, monkeypatch, use_db):
+    volume = tmp_path / "data"
+    volume.mkdir()
+    monkeypatch.setattr(db, "DOCKER_VOLUME_DIR", volume)
+
+    local_dir = tmp_path / "local"
+    parent_db = local_dir / "recipes.db"
+    use_db(parent_db)
+    db.init_db()
+
+    nested_db = local_dir / "db" / "recipes.db"
+    use_db(nested_db)
+    db.init_db()
+
+    assert parent_db.is_file()
+    assert nested_db.is_file()
+
+
+def test_init_db_handles_in_memory_target(tmp_path, monkeypatch, use_db):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RECIPES_DB", ":memory:")
+    db.get_settings.cache_clear()
+    db.init_db()
+    assert not (tmp_path / ":memory:").exists()

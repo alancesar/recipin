@@ -20,9 +20,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # Runtime: only Python and the virtualenv.
 FROM python:3.13-slim-bookworm
 
-RUN useradd --system --uid 1000 --no-create-home app \
-    && mkdir /data \
-    && chown app /data
+RUN useradd --system --uid 1000 --user-group --no-create-home app \
+    && mkdir -p /data/db \
+    && chown -R app:app /data
 
 COPY --from=build /app/.venv /app/.venv
 
@@ -30,7 +30,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     HOST=0.0.0.0 \
     PORT=8000 \
-    RECIPES_DB=/data/recipes.db
+    RECIPES_DB=/data/db/recipes.db
 
 USER app
 VOLUME /data
