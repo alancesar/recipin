@@ -9,10 +9,14 @@ from __future__ import annotations
 
 import gzip
 import json
+import logging
+import os
+import shutil
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import closing
+from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
 from .config import get_settings
@@ -59,8 +63,34 @@ SUMMARY_COLUMNS = """
 """
 
 
+logger = logging.getLogger(__name__)
+
+DOCKER_VOLUME_DIR = Path("/data")
+LEGACY_VOLUME_DB_NAME = "recipes.db"
+SQLITE_SIDECAR_SUFFIXES = ("-journal", "-wal", "-shm")
+
+
 def db_path() -> str:
     return get_settings().db
+
+
+def _prepare_db_file() -> None:
+    """Ensures the database directory exists and migrates ``/data/recipes.db`` if needed."""
+    raw = db_path()
+    if raw == ":memory:" or raw.startswith("file:"):
+        return
+    target = Path(os.path.abspath(raw))
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    volume_dir = Path(os.path.abspath(DOCKER_VOLUME_DIR))
+    legacy = volume_dir / LEGACY_VOLUME_DB_NAME
+    if not target.exists() and target != legacy and target.is_relative_to(volume_dir) and legacy.is_file():
+        # Move sidecars first so an interrupted move stays retryable on next startup.
+        for suffix in (*SQLITE_SIDECAR_SUFFIXES, ""):
+            src = Path(f"{legacy}{suffix}")
+            if src.is_file():
+                shutil.move(str(src), f"{target}{suffix}")
+        logger.info("Moved existing database from %s to %s", legacy, target)
 
 
 def connect() -> sqlite3.Connection:
@@ -79,6 +109,7 @@ def get_connection() -> Iterator[sqlite3.Connection]:
 
 
 def init_db() -> None:
+    _prepare_db_file()
     # sqlite3's own context manager only commits; ``closing`` also closes.
     with closing(connect()) as conn, conn:
         conn.executescript(SCHEMA)

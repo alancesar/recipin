@@ -16,7 +16,8 @@ uv run recipes            # http://127.0.0.1:8000, docs at /docs
 
 Environment variables (read by `Settings` in `config.py`):
 
-- `RECIPES_DB`: path to the SQLite database (default `recipes.db`)
+- `RECIPES_DB`: path to the SQLite database (default `recipes.db`; in Docker,
+  `/data/db/recipes.db`). Missing parent directories are created on startup.
 - `HOST` / `PORT`: server address (default `127.0.0.1:8000`)
 - `RECIPES_CORS_ORIGINS`: allowed origins, comma-separated (default `*`)
 
@@ -80,6 +81,31 @@ databases they are created and filled when the API starts:
 
 ```sh
 sqlite3 recipes.db "select id, json_extract(data, '$.title') from recipes"
+```
+
+### Docker volume, backup and restore
+
+In Docker (`Dockerfile` + `compose.yaml`), the `recipes-data` volume is mounted
+at `/data` and `RECIPES_DB` points to `/data/db/recipes.db`, keeping SQLite and
+its journal/WAL sidecars in a dedicated directory owned by the `app` user (`UID
+1000`). On startup, `init_db` creates `/data/db` if missing and moves an
+existing `/data/recipes.db` (plus any `-journal`, `-wal` or `-shm` files) from
+older setups into `/data/db/`. The database survives `docker compose down` and
+rebuilds; only `docker compose down -v` removes the volume.
+
+Run backups and restores through the `api` service so file ownership stays with
+`app` and stale journal/WAL files are cleared on restore:
+
+```sh
+# Back up
+docker compose stop api
+docker compose run --rm --no-deps -T api tar -czf - -C /data db > recipes-backup.tar.gz
+docker compose start api
+
+# Restore (works on an existing or fresh volume)
+docker compose stop api
+docker compose run --rm --no-deps -T api sh -c 'rm -rf /data/db && tar -xzf - -C /data' < recipes-backup.tar.gz
+docker compose up -d
 ```
 
 ## Reprocessing saved recipes
