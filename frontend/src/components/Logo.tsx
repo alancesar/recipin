@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 function LogoMark() {
   return (
     <svg viewBox="0 0 512 512" aria-hidden="true" className="size-full fill-primary-foreground">
-      <g transform="translate(142.91 -108.01) rotate(30) scale(1.03)">
+      <g transform="translate(155.90 -87.09) rotate(30) scale(0.999)">
         <path d="M172 292V226.6A66 66 0 1 1 180 98.4A84 84 0 0 1 332 98.4A66 66 0 1 1 340 226.6V292Z" />
         <path d="M148 324H364A16 16 0 0 1 380 340V364A16 16 0 0 1 364 380H276V452L256 490 236 452V380H148A16 16 0 0 1 132 364V340A16 16 0 0 1 148 324Z" />
       </g>
