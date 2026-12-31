@@ -58,6 +58,20 @@ database lives at `/data/db/recipes.db` inside it (an existing
 `docker compose down` and image rebuilds; only `docker compose down -v` deletes
 the volume.
 
+### Local or with login
+
+By default the app has a single local user and no login. To give each person
+their own library, with login through an OpenID Connect provider such as
+[Pocket ID](https://pocket-id.org), put these in a `.env` file next to
+`compose.yaml` ([details](backend/README.md#users-and-login)):
+
+```sh
+RECIPES_OIDC_ISSUER=https://id.example.com
+RECIPES_OIDC_CLIENT_ID=...
+RECIPES_OIDC_CLIENT_SECRET=...
+RECIPES_PUBLIC_URL=https://recipes.example.com
+```
+
 The maintenance commands run inside the `api` container:
 
 ```sh

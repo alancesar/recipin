@@ -2,7 +2,7 @@
 
 An app that saves recipes from the original site's link ("pin" as in bookmarking). Repository: https://github.com/alancesar/recipin (private). A monorepo in two parts:
 
-- `backend/`: FastAPI + SQLite (Python, `uv`), package `recipes`. Imports recipes with recipe-scrapers and stores the original page (gzip, the source of truth), the recipe JSON parsed from it and columns derived for search (`categories`, `title_search`, `author`, `site`), migrated automatically on startup. Details in `backend/README.md`.
+- `backend/`: FastAPI + SQLite (Python, `uv`), package `recipes`. Imports recipes with recipe-scrapers and stores the original page (gzip, the source of truth), the recipe JSON parsed from it and columns derived for search (`categories`, `title_search`, `author`, `site`), migrated automatically on startup. Recipes are a shared catalog and `user_recipes` holds each person's library; login is OpenID Connect (Pocket ID) when `RECIPES_OIDC_*` is set, otherwise there is a single local user. Details in `backend/README.md`.
 - `frontend/`: Vite + React + TypeScript + Tailwind v4, TanStack Query and react-router. Vite proxies `/api` to the backend (`API_PROXY_TARGET`, default `http://127.0.0.1:8000`).
 - Docker (`compose.yaml`): `api` (backend image) and `web` (nginx serving the frontend build and proxying `/api` to `api`, `frontend/nginx.conf`), one port (`RECIPES_PORT`, default 8080), SQLite in the `recipes-data` volume.
 

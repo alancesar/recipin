@@ -29,6 +29,8 @@ def saved(tmp_path, use_db, sample, monkeypatch):
             db.insert_recipe(conn, f"https://x.com/{n}", dict(sample, title=f"Antiga {n}"), page(f"Nova {n}"))
             for n in (1, 2)
         ]
+        for recipe_id in ids:
+            db.save_to_library(conn, db.local_user(conn)["id"], recipe_id)
     finally:
         conn.close()
 
@@ -62,7 +64,7 @@ def test_reparse_updates_derived_columns(saved):
     reparse.main([])
     conn = db.connect()
     try:
-        _, items = db.list_recipes(conn, q="nova")
+        _, items = db.list_recipes(conn, db.local_user(conn)["id"], q="nova")
     finally:
         conn.close()
     assert [i["title"] for i in items] == ["Nova 2", "Nova 1"]

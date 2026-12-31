@@ -20,18 +20,54 @@ Environment variables (read by `Settings` in `config.py`):
   `/data/db/recipes.db`). Missing parent directories are created on startup.
 - `HOST` / `PORT`: server address (default `127.0.0.1:8000`)
 - `RECIPES_CORS_ORIGINS`: allowed origins, comma-separated (default `*`)
+- `RECIPES_OIDC_ISSUER`, `RECIPES_OIDC_CLIENT_ID`, `RECIPES_OIDC_CLIENT_SECRET` and
+  `RECIPES_PUBLIC_URL`: login, see below
+
+## Users and login
+
+The app runs in one of two modes:
+
+- **Local** (default, no login settings): a single local user, created on
+  startup, owns the library. Anyone who can reach the server uses it.
+- **With login:** people log in through an OpenID Connect provider such as
+  [Pocket ID](https://pocket-id.org), and each one has their own library. There
+  is no sign-up here: the provider decides who can log in, so restrict the
+  client to the right groups there.
+
+To turn login on, create a client in the provider with the callback URL
+`<RECIPES_PUBLIC_URL>/api/auth/callback` and set:
+
+| Variable | Value |
+|---|---|
+| `RECIPES_OIDC_ISSUER` | The provider's address, e.g. `https://id.example.com` |
+| `RECIPES_OIDC_CLIENT_ID` | The client's id |
+| `RECIPES_OIDC_CLIENT_SECRET` | The client's secret; leave it out for a public client (PKCE is always used) |
+| `RECIPES_PUBLIC_URL` | The address people open the app at, e.g. `https://recipes.example.com`. With `https`, the cookies are `Secure` |
+
+The server refuses to start with only part of them. The **first account to log
+in** takes over the local user's library, so log in with yours before anyone
+else. Sessions last 30 days; logging out ends the one here, not the provider's.
+A failed login goes to `/entrar?erro=login`, with the reason in the log.
 
 ## Endpoints
 
 | Method | Route | Use |
 |---|---|---|
 | `GET` | `/api/recipes` | Library: `{count, items}`, most recent first. Combinable filters: `?category=`, `?author=`, `?site=` (slugs) and `?q=<part of the title>`. `?limit=` caps the items (`count` is still the total) |
-| `POST` | `/api/recipes` | Imports `{ "url": "..." }`. `201` if new, `200` if it already existed. Saved under the page's canonical URL when it is on the same site, otherwise under the given URL |
+| `POST` | `/api/recipes` | Imports `{ "url": "..." }`. `201` if new in the user's library, `200` if it was already there. A URL someone else imported is reused, without downloading it. Saved under the page's canonical URL when it is on the same site, otherwise under the given URL |
 | `GET` | `/api/recipes/{id}` | Full recipe, with grouped ingredients and instructions |
 | `GET` | `/api/categories` | Categories in use: `[{name, slug, count}]` |
 | `GET` | `/api/authors` | Authors: `[{name, slug, count}]` |
 | `GET` | `/api/sites` | Source sites: `[{name, slug, count}]` |
+| `GET` | `/api/auth/me` | Current user: `{name, email, login_enabled}` |
+| `GET` | `/api/auth/login` | Redirects the browser to the provider |
+| `GET` | `/api/auth/callback` | Where the provider sends the browser back |
+| `POST` | `/api/auth/logout` | Ends the session (`204`) |
 | `GET` | `/api/health` | Healthcheck |
+
+With login on, everything but `/api/health` and the login routes answers `401
+unauthenticated` without a session. Recipes, categories, authors and sites are
+always the current user's; a recipe outside their library is a `404`.
 
 `POST /api/recipes` errors come as `{"detail": {"code", "message"}}`. The
 `message` is in Portuguese because the frontend shows it to the user:
@@ -52,7 +88,19 @@ curl localhost:8000/api/recipes/1
 
 ## Database
 
-Table `recipes(id, source_url UNIQUE, data JSON, html BLOB, created_at, ...)`.
+Recipes are a catalog shared by everyone, one row per URL, in
+`recipes(id, source_url UNIQUE, data JSON, html BLOB, created_at, ...)`. The
+other tables:
+
+- `users(id, issuer, subject, name, email, created_at)`: `issuer` and `subject`
+  identify the person at the provider, and are empty for the local user.
+- `user_recipes(user_id, recipe_id, saved_at)`: each person's library. The API's
+  `created_at` is this `saved_at`. Recipes from databases older than this table
+  go to the local user on startup.
+- `sessions(token_hash, user_id, expires_at)`: open sessions, by the SHA-256 of
+  the cookie.
+
+In `recipes`:
 
 - `html`: the whole page the recipe came from, gzip-compressed (~60 KB per
   recipe). It is the source of truth: the whole page is kept, not only the
@@ -62,7 +110,7 @@ Table `recipes(id, source_url UNIQUE, data JSON, html BLOB, created_at, ...)`.
 - `data`: the scraper JSON, a cache of parsing `html` so reads don't parse
   pages. The groupings shown on screen are derived from it when reading.
 
-The other columns are derived from `data` and normalized for search
+The remaining columns are derived from `data` and normalized for search
 (`DERIVED_COLUMNS` in `db.py`). Every insert/update rewrites them, and in older
 databases they are created and filled when the API starts:
 
@@ -135,6 +183,9 @@ report it (exit code 1).
 | Module | Role |
 |---|---|
 | `app.py` | FastAPI routes |
+| `auth.py` | Login, logout and current user routes |
+| `deps.py` | FastAPI dependencies: database connection and current user |
+| `oidc.py` | OpenID Connect protocol: redirect, code exchange, ID token checks |
 | `presenters.py` | Stored JSON → API responses (ingredient and instruction groups) |
 | `schemas.py` | Pydantic request/response models |
 | `db.py` | SQLite access, migrations and derived columns |

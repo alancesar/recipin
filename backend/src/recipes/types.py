@@ -20,7 +20,14 @@ class NamedCountItem(NamedItem):
     count: int
 
 
+class User(TypedDict):
+    id: int
+    name: str | None
+    email: str | None
+
+
 class StoredRecipe(TypedDict):
     id: int
     created_at: str
+    """When it was imported or, read from someone's library, when they saved it."""
     data: RecipeData

@@ -30,11 +30,14 @@ def test_migrates_old_database(tmp_path, use_db, sample):
     use_db(path)
     with TestClient(app) as c:
         assert c.get("/api/recipes", params={"category": "carnes"}).json()["count"] == 1
+        saved = c.get("/api/recipes").json()["items"][0]["created_at"]
     conn = db.connect()
     try:
         # saved before pages were stored: no page until recipes-refresh --missing-html
         assert db.all_sources(conn) == [db.Source(1, URL, has_html=False)]
         assert db.get_html(conn, 1) is None
+        # went to the local user's library with its original date
+        assert db.get_recipe(conn, 1)["created_at"] == saved
     finally:
         conn.close()
 
@@ -74,7 +77,7 @@ def test_list_facet_rejects_other_columns(tmp_path, use_db):
     conn = db.connect()
     try:
         with pytest.raises(ValueError):
-            db.list_facet(conn, "data; DROP TABLE recipes")  # type: ignore[arg-type]
+            db.list_facet(conn, 1, "data; DROP TABLE recipes")  # type: ignore[arg-type]
     finally:
         conn.close()
 
@@ -124,7 +127,8 @@ def test_migrates_legacy_volume_database(tmp_path, monkeypatch, use_db, sample):
     db.init_db()
     legacy_conn = db.connect()
     try:
-        db.insert_recipe(legacy_conn, URL, sample, PAGE)
+        recipe_id = db.insert_recipe(legacy_conn, URL, sample, PAGE)
+        db.save_to_library(legacy_conn, db.local_user(legacy_conn)["id"], recipe_id)
     finally:
         legacy_conn.close()
     (volume / "recipes.db-wal").write_bytes(b"")
