@@ -60,7 +60,8 @@ the volume.
 
 ### Local or with login
 
-By default the app has a single local user and no login. To give each person
+By default the app has a single local user and no login: it only asks for a name
+the first time you open it. To give each person
 their own library, with login through an OpenID Connect provider such as
 [Pocket ID](https://pocket-id.org), put these in a `.env` file next to
 `compose.yaml` ([details](backend/README.md#users-and-login)):

@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { RecipeSummary } from '../api/types'
 import { useAddRecipe } from '../components/AddRecipeContext'
+import { AccountLink } from '../components/Avatar'
 import { CategoryBadges } from '../components/CategoryBadges'
 import { RecipeImage } from '../components/RecipeImage'
 import { btn, cx } from '../components/ui'
@@ -54,9 +55,12 @@ function PageHeader({ count }: { count: number }) {
   return (
     <>
       {/* mobile */}
-      <div className="flex flex-col gap-1 px-5 pt-8 pb-5 md:hidden">
-        <p className="text-xs leading-4 font-medium tracking-wide text-muted-foreground uppercase">{label}</p>
-        <h1 className="font-serif text-[40px] leading-[44px] font-semibold tracking-tight text-black">Receitas</h1>
+      <div className="flex items-end justify-between gap-4 px-5 pt-8 pb-5 md:hidden">
+        <div className="flex flex-col gap-1">
+          <p className="text-xs leading-4 font-medium tracking-wide text-muted-foreground uppercase">{label}</p>
+          <h1 className="font-serif text-[40px] leading-[44px] font-semibold tracking-tight text-black">Receitas</h1>
+        </div>
+        <AccountLink className="mb-1" />
       </div>
       {/* desktop */}
       <div className="hidden items-end justify-between pt-14 pb-8 md:flex">
@@ -175,11 +179,14 @@ function EmptyLibrary() {
   const { open } = useAddRecipe()
   return (
     <div className="mx-auto max-w-6xl md:px-8 xl:px-0">
-      <div className="flex flex-col gap-1 px-5 pt-8 pb-5 md:px-0 md:pt-14">
-        <p className="text-xs leading-4 font-medium tracking-wide text-muted-foreground uppercase">Sua biblioteca</p>
-        <h1 className="font-serif text-[40px] leading-[44px] font-semibold tracking-tight text-black md:text-[64px] md:leading-[68px]">
-          Receitas
-        </h1>
+      <div className="flex items-end justify-between gap-4 px-5 pt-8 pb-5 md:px-0 md:pt-14">
+        <div className="flex flex-col gap-1">
+          <p className="text-xs leading-4 font-medium tracking-wide text-muted-foreground uppercase">Sua biblioteca</p>
+          <h1 className="font-serif text-[40px] leading-[44px] font-semibold tracking-tight text-black md:text-[64px] md:leading-[68px]">
+            Receitas
+          </h1>
+        </div>
+        <AccountLink className="mb-1 md:hidden" />
       </div>
       <div className="flex max-w-md flex-col gap-6 px-5 pt-12 md:px-0">
         <div className="flex size-24 items-center justify-center rounded-full bg-secondary">

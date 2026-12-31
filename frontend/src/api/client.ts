@@ -1,8 +1,12 @@
-import type { CategoryCount, NamedCount, Recipe, RecipeList } from './types'
+import type { CategoryCount, Me, NamedCount, Recipe, RecipeList } from './types'
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api'
 
+/** Page address, not a request: it redirects the browser to the identity provider. */
+export const LOGIN_URL = `${BASE}/auth/login`
+
 export type ErrorCode =
+  | 'unauthenticated'
   | 'recipe_not_found'
   | 'fetch_failed'
   | 'invalid_url'
@@ -40,7 +44,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError('network', 'Não foi possível falar com o servidor.')
   }
 
-  if (res.ok) return (await res.json()) as T
+  if (res.ok) return (res.status === 204 ? undefined : await res.json()) as T
 
   const body = await res.json().catch(() => null)
   const detail = body?.detail
@@ -55,6 +59,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getMe: () => request<Me>('/auth/me'),
+  updateMe: (name: string) => request<Me>('/auth/me', { method: 'PUT', body: JSON.stringify({ name }) }),
+  logout: () => request<void>('/auth/logout', { method: 'POST' }),
   listRecipes: (filters: RecipeFilters = {}) => {
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(filters)) if (value) params.set(key, String(value))

@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react'
 import { NavLink } from 'react-router'
 import { useAddRecipe } from './AddRecipeContext'
+import { AccountLink } from './Avatar'
 import { Logo } from './Logo'
 import { btn, cx } from './ui'
 
@@ -28,6 +29,7 @@ export function AppHeader() {
             <Plus size={16} strokeWidth={2} />
             Adicionar receita
           </button>
+          <AccountLink />
         </div>
       </div>
     </header>

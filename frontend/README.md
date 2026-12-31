@@ -16,8 +16,10 @@ default. Set `API_PROXY_TARGET` to use another address.
 ## Layout
 
 - `src/api/`: API client and types (mirroring `backend/src/recipes/schemas.py`).
-- `src/pages/`: library (`/`), all recipes (`/receitas`), recipe (`/receitas/:id`)
-  and the error state.
+- `src/pages/`: library (`/`), all recipes (`/receitas`), recipe (`/receitas/:id`),
+  account (`/conta`), login (`/entrar`), welcome (names the local user) and the
+  error state. `App.tsx` decides between login, welcome and the app from
+  `/api/auth/me`.
 - `src/components/`: shared UI (header, add recipe dialog/drawer, image, badges).
 - `src/lib/`: formatting helpers and hooks.
 - `src/index.css`: the Tailwind `@theme` tokens, taken from the Paper file.
