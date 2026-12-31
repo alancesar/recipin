@@ -25,6 +25,7 @@ The design lives in Paper, in the file "ReciPin — App": https://app.paper.desi
 
 - Pages: "Design system" (tokens), "Mobile" (artboards 01–21) and "Desktop" (artboards D1–D21). Artboards are numbered in the order of the user journey and laid out in one row per section (first access and adding a recipe, library, recipe, all recipes, invalid address). The same number is the same screen on both pages; mobile splits the recipe tabs into 11a/11b and 12a/12b.
 - The tokens in `frontend/src/index.css` (`@theme`) come from Paper. Read values with `get_jsx`/`get_computed_styles`, never from a screenshot.
+- The screens are built from Paper components (Button, Input, Navbar, PageHeader, RecipeRow...), shown on the "Design system" page in "Componentes (shadcn)" and "Componentes (ReciPin)". Use instances and their props (`layout` switches between mobile and desktop) instead of drawing copies. To change how a piece looks everywhere, edit the component, not its instances. When something new repeats across screens, make it a component and add it to that page.
 - **Every visual change in the frontend must be reflected in Paper.** When creating or changing a screen, component, state or visible text, update the matching artboards (desktop and mobile) or create a new artboard in its section's row and renumber the artboards after it so the order still follows the journey. Check the result with a screenshot.
 
 ## Language
