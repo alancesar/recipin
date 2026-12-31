@@ -6,6 +6,7 @@ An app that saves recipes from the original site's link ("pin" as in bookmarking
 - `frontend/`: Vite + React + TypeScript + Tailwind v4, TanStack Query and react-router. Vite proxies `/api` to the backend (`API_PROXY_TARGET`, default `http://127.0.0.1:8000`).
 - Docker (`compose.yaml`): `api` (backend image) and `web` (nginx serving the frontend build and proxying `/api` to `api`, `frontend/nginx.conf`), one port (`RECIPES_PORT`, default 8080), SQLite in the `recipes-data` volume, or Postgres with `compose.postgres.yaml`.
 - CI/CD (`.github/workflows/`): `ci.yml` checks pull requests; `cd.yml` runs on pushes to `main`, publishes the images on ghcr.io and deploys them to the VPS. The production `compose.yml` and `.env` live only on the server; when the containers need a new environment variable, note that it must be added to the production `.env`.
+- `docs/`: guides linked from the root `README.md` (self-hosting, observability, deployment) and its screenshots (`docs/images/`).
 
 ## Commands
 

@@ -1,192 +1,117 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="frontend/public/logo-dark.svg">
+  <img src="frontend/public/logo.svg" alt="ReciPin logo" width="112">
+</picture>
+
 # ReciPin
 
-Save recipes from any site by pasting the link. ReciPin downloads the page, keeps
-only what matters (ingredients, steps, times, yield and photo) and files the
-recipe in your library, searchable by title, category, author and site.
+**Save recipes from any site by pasting the link.**<br>
+Ingredients, steps and photo, without the blog story.
 
-The "pin" is as in bookmarking. The interface is in Brazilian Portuguese.
+[![CD](https://github.com/alancesar/recipin/actions/workflows/cd.yml/badge.svg?branch=main)](https://github.com/alancesar/recipin/actions/workflows/cd.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-44572B)](LICENSE)
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-44572B)
+![React 19](https://img.shields.io/badge/react-19-44572B)
 
-![Library](docs/library.png)
+[Quick start](#quick-start) · [Self-hosting](docs/self-hosting.md) · [API](backend/README.md) · [Contributing](CONTRIBUTING.md)
+
+![The library, with the latest recipe featured](docs/images/library.png)
+
+</div>
+
+ReciPin is a self-hosted recipe library. Paste a link and it downloads the page,
+keeps only what matters (ingredients, steps, times, yield and photo) and files
+the recipe where you can find it again. The "pin" is as in bookmarking.
+
+> [!NOTE]
+> The interface is in Brazilian Portuguese. The code, the API and the docs are
+> in English.
 
 ## Features
 
-- **Import from a link:** uses [recipe-scrapers](https://github.com/hhursev/recipe-scrapers)
-  and the page's JSON-LD, so it works with hundreds of sites (TudoGostoso,
-  Panelinha, BBC Good Food, Bon Appétit...).
-- **Sections:** ingredients and steps keep their groups ("Massa", "Cobertura").
-- **Search and filters:** by title (ignoring accents and case), category, author
-  and site.
-- **Cooking mode:** check ingredients off as you set them aside. The state is
-  kept per recipe in the browser.
-- **Responsive:** a drawer and tabs on mobile, a dialog and two columns on desktop.
+- **Import from a link.** [recipe-scrapers](https://github.com/hhursev/recipe-scrapers)
+  and the page's JSON-LD cover hundreds of sites, such as TudoGostoso, Panelinha,
+  BBC Good Food and Bon Appétit.
+- **Search and filters.** Find recipes by title, ignoring accents and case, or
+  by category, author and site.
+- **Ingredient checklist.** Check ingredients off as you set them aside; the
+  browser remembers where you stopped.
+- **Sections kept.** Ingredients and steps stay in their groups, such as "Massa"
+  and "Cobertura".
+- **Just you, or everyone at home.** Run it with no login for one person, or
+  connect an OpenID Connect provider such as [Pocket ID](https://pocket-id.org)
+  and give each person their own library.
+- **Your data stays yours.** SQLite by default, Postgres if you prefer. The
+  original page is stored too, so a recipe survives the site that published it.
 
-![Recipe](docs/recipe.png)
+## Screenshots
 
-## Stack
-
-| Part | Tech |
+| Paste the link | Cook from a clean page |
 |---|---|
-| [`backend/`](backend/README.md) | Python, FastAPI, SQLite or Postgres (recipes stored as JSON documents), `uv` |
-| [`frontend/`](frontend/README.md) | Vite, React, TypeScript, Tailwind v4, TanStack Query, react-router |
+| ![The dialog for adding a recipe by its link](docs/images/import.png) | ![A recipe with ingredients checked off](docs/images/recipe.png) |
 
-## Running locally
+<div align="center">
 
-Requires [uv](https://docs.astral.sh/uv/) and Node.js 24.
+![The library, a recipe and its ingredient checklist on a phone](docs/images/mobile.png)
+
+</div>
+
+## Quick start
+
+With [Docker](https://docs.docker.com/get-docker/):
 
 ```sh
-cd backend && uv run recipes     # API on http://127.0.0.1:8000 (docs at /docs)
+git clone https://github.com/alancesar/recipin.git
+cd recipin
+docker compose up --build
+```
+
+Open <http://localhost:8080>, choose a name and paste your first link. Recipes
+are kept in a Docker volume.
+
+To add login, use Postgres, open it to the internet or make backups, see
+[Self-hosting](docs/self-hosting.md).
+
+## Development
+
+Requires [uv](https://docs.astral.sh/uv/) and Node.js 24. In two terminals:
+
+```sh
+cd backend && uv run recipes                # API on http://127.0.0.1:8000 (docs at /docs)
 cd frontend && npm install && npm run dev   # app on http://localhost:5173
 ```
 
-The frontend proxies `/api` to the backend. Point it elsewhere with
-`API_PROXY_TARGET`.
-
-## Running with Docker
-
-```sh
-docker compose up --build        # app on http://localhost:8080
-```
-
-Two containers: `web` (nginx) serves the frontend build and proxies `/api` to
-`api` (the FastAPI backend), so everything runs on one port. Only `web` is
-published; change its port with `RECIPES_PORT=3000 docker compose up`.
-
-The `recipes-data` volume is mounted at `/data` in `api`, and the SQLite
-database lives at `/data/db/recipes.db` inside it (an existing
-`/data/recipes.db` from older setups is moved there on startup). It survives
-`docker compose down` and image rebuilds; only `docker compose down -v` deletes
-the volume.
-
-### Local or with login
-
-By default the app has a single local user and no login: it only asks for a name
-the first time you open it. To give each person
-their own library, with login through an OpenID Connect provider such as
-[Pocket ID](https://pocket-id.org), put these in a `.env` file next to
-`compose.yaml` ([details](backend/README.md#users-and-login)):
-
-```sh
-RECIPES_OIDC_ISSUER=https://id.example.com
-RECIPES_OIDC_CLIENT_ID=...
-RECIPES_OIDC_CLIENT_SECRET=...
-RECIPES_PUBLIC_URL=https://recipes.example.com
-```
-
-### Opening it to the internet
-
-Turn login on first: without it, anyone who finds the address uses the library.
-Then put a reverse proxy with HTTPS (Caddy, Traefik, nginx...) in front of
-`web`, and let only the proxy reach it by publishing the port on this machine
-alone. With Caddy on the same machine, in `.env`:
-
-```sh
-RECIPES_PORT=127.0.0.1:8080
-RECIPES_PUBLIC_URL=https://recipes.example.com
-```
-
-and in the `Caddyfile`, which also gets the certificate:
-
-```
-recipes.example.com {
-    reverse_proxy 127.0.0.1:8080
-}
-```
-
-The `https` in `RECIPES_PUBLIC_URL` makes the cookies `Secure`. The proxy must
-send `X-Forwarded-For` and `X-Forwarded-Proto` (Caddy and Traefik do): `web`
-limits login attempts per visitor address with the first and turns on HSTS with
-the second.
-
-### SQLite or Postgres
-
-The data lives in SQLite unless you choose Postgres. To run one next to the app,
-set its password and add the second Compose file, both in `.env`:
-
-```sh
-COMPOSE_FILE=compose.yaml:compose.postgres.yaml
-POSTGRES_PASSWORD=...
-```
-
-To use a Postgres you already have, set only
-`RECIPES_DATABASE_URL=postgresql://user:password@host/database`. Choosing
-Postgres starts with an empty library: recipes saved in SQLite stay there.
-
-The maintenance commands run inside the `api` container:
-
-```sh
-docker compose exec api recipes-reparse
-docker compose exec api recipes-refresh --missing-html
-```
-
-To back up and restore the SQLite database directory in the volume:
-
-```sh
-# Back up /data/db from the recipes-data volume
-docker compose stop api
-docker compose run --rm --no-deps -T api tar -czf - -C /data db > recipes-backup.tar.gz
-docker compose start api
-
-# Restore into the volume (also works on a fresh setup)
-docker compose stop api
-docker compose run --rm --no-deps -T api sh -c 'rm -rf /data/db && tar -xzf - -C /data' < recipes-backup.tar.gz
-docker compose up -d
-```
-
-## Observability
-
-Telemetry is **opt-in** and targets a server-side LGTM + OpenTelemetry Collector
-stack (**Loki**, **Grafana**, **Tempo**, **Prometheus/Mimir**). The backend
-exports logs, traces and metrics over **OTLP/HTTP** with basic auth. Without
-credentials, nothing is exported and the API only logs to stdout.
-
-- Enable it by setting `OTEL_EXPORTER_OTLP_ENDPOINT` plus
-  `OTEL_USER`/`OTEL_PASSWORD` (or `OTEL_EXPORTER_OTLP_HEADERS`); see
-  [.env.example](.env.example). Code: `backend/src/recipes/telemetry.py`.
-- `OTEL_SERVICE_NAME` defaults to `recipin` and `OTEL_TRACES_SAMPLER_ARG`
-  defaults to `1` (keep every trace).
-- Traces cover HTTP requests (excluding `/api/health`), database queries
-  (SQLite and Postgres) and outbound HTTP calls (recipe scraping and OIDC).
-  Logs written during a request automatically carry `trace_id`/`span_id` so
-  Grafana links Loki log lines straight to Tempo traces.
-- The LGTM + Collector stack lives only on the server; this repository versions
-  only Grafana's datasource and dashboard provisioning under
-  [observability/grafana/provisioning/](observability/grafana/provisioning/).
-
-## CI/CD
-
-| Workflow | Runs on | What it does |
-|---|---|---|
-| `ci.yml` | pull requests, and inside `cd.yml` | Lint, types and tests (SQLite and Postgres), frontend build, and the Docker images started on Postgres |
-| `cd.yml` | pushes to `main`, tags `v*` | Runs CI, then pushes `ghcr.io/<owner>/recipin-{backend,frontend}` tagged `latest` (on `main`), `sha-<short>` and, on a `v*` tag, `X.Y.Z` / `X.Y`. On `main` it then deploys to the VPS over SSH |
-
-The deploy runs `docker compose pull` and `up -d` in `VPS_PATH`, a directory on
-the server with the production `compose.yml` and `.env`. Those two live only
-there, not in this repository. Each deploy sets `IMAGE_TAG=sha-<short>`; to roll
-back, run the same compose by hand with an older `IMAGE_TAG`.
-
-Secrets, in the repository's `production` environment:
-
-| Secret | Value |
+| Part | Tech |
 |---|---|
-| `VPS_HOST`, `VPS_USER` | The server, and a user that can run Docker |
-| `VPS_SSH_KEY` | That user's private key |
-| `VPS_PATH` | Directory with `compose.yml` and `.env` |
-| `VPS_PORT` | SSH port (optional, default 22) |
-| `GHCR_USER`, `GHCR_TOKEN` | Only while the packages are private: a token with `read:packages` |
+| [`backend/`](backend/README.md) | Python, FastAPI, SQLite or Postgres, `uv` |
+| [`frontend/`](frontend/README.md) | Vite, React, TypeScript, Tailwind v4, TanStack Query, react-router |
 
-## Tests and checks
+The frontend proxies `/api` to the backend; point it elsewhere with
+`API_PROXY_TARGET`. Tests, checks and conventions are in
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
-```sh
-cd backend && uv run pytest      # on SQLite; see its README to run on Postgres
-cd frontend && npm run build && npm run lint
-```
+## Documentation
 
-They also run on every pull request and push to `main` (GitHub Actions).
+- [Self-hosting](docs/self-hosting.md): Docker, login, HTTPS, Postgres and backups
+- [Backend](backend/README.md): settings, API endpoints, database and maintenance commands
+- [Frontend](frontend/README.md): layout and scripts
+- [Observability](docs/observability.md): opt-in OpenTelemetry logs, traces and metrics
+- [CI/CD and deployment](docs/deployment.md): workflows, published images and the VPS deploy
+
+## License
+
+[MIT](LICENSE). It covers ReciPin's code, not the recipes below, which belong
+to their authors.
+
+## Credits
 
 ### Recipes used in tests
 
 The backend tests use these recipes, as published by their sites. All rights
-belong to their authors.
+belong to their authors. The screenshots show them too, with illustrations drawn
+for this README in place of the sites' photos.
 
 | Recipe | Site | Used as |
 |---|---|---|

@@ -1,8 +1,9 @@
 [project]
 name = "recipes"
 version = "0.2.0"
-description = "REST API that imports recipes from a URL and stores them in SQLite"
+description = "REST API that imports recipes from a URL and stores them in SQLite or Postgres"
 readme = "README.md"
+license = "MIT"
 authors = [
     { name = "Alan Cesar Elias", email = "alancesarelias@gmail.com" }
 ]
