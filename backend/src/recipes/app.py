@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
@@ -17,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import auth, db, presenters, scraper
 from .config import get_settings
 from .deps import Conn, CurrentUser
+from .engine import Connection
 from .normalize import slugify
 from .schemas import (
     ErrorResponse,
@@ -131,7 +131,7 @@ def create_recipe(payload: RecipeCreate, conn: Conn, user: CurrentUser, response
     return presenters.to_recipe(row)
 
 
-def _import(conn: sqlite3.Connection, url: str) -> int:
+def _import(conn: Connection, url: str) -> int:
     """Id of the recipe at ``url``, downloading it only if nobody has imported it yet."""
     recipe_id = db.find_recipe(conn, url)
     if recipe_id is not None:

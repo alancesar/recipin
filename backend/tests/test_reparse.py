@@ -72,8 +72,8 @@ def test_reparse_updates_derived_columns(saved):
 
 def test_reparse_skips_recipes_without_page(saved, capsys):
     conn = db.connect()
-    with conn:
-        conn.execute("UPDATE recipes SET html = NULL WHERE id = ?", (saved[0],))
+    with conn.transaction():
+        conn.execute("UPDATE recipes SET html = NULL WHERE id = :id", {"id": saved[0]})
     conn.close()
     assert reparse.main([]) == 0
     assert titles() == ["Antiga 1", "Nova 2"]

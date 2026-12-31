@@ -1,4 +1,4 @@
-"""SQLite persistence.
+"""Persistence, in SQLite or Postgres (see ``engine.py``).
 
 Each recipe keeps the page it came from (``html``, gzip-compressed) as the source
 of truth. The recipe JSON (``data``) and the search columns derived from it are a
@@ -17,7 +17,6 @@ import logging
 import os
 import secrets
 import shutil
-import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import closing
@@ -26,43 +25,9 @@ from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
 from .config import get_settings
+from .engine import Connection, PostgresConnection, Row, SqliteConnection
 from .normalize import author_item, category_items, fold, site_item
 from .types import NamedCountItem, RecipeData, StoredRecipe, User
-
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS recipes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    source_url TEXT NOT NULL UNIQUE,
-    data TEXT NOT NULL CHECK (json_valid(data)),
-    html BLOB,
-    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-);
-CREATE INDEX IF NOT EXISTS recipes_created_at ON recipes (created_at DESC);
--- issuer and subject identify the person at the OIDC provider. Both are NULL for
--- the local user, who owns the library while login is not configured.
-CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    issuer TEXT,
-    subject TEXT,
-    name TEXT,
-    email TEXT,
-    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    UNIQUE (issuer, subject),
-    CHECK ((issuer IS NULL) = (subject IS NULL))
-);
-CREATE TABLE IF NOT EXISTS sessions (
-    token_hash TEXT PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    expires_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS user_recipes (
-    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    recipe_id INTEGER NOT NULL REFERENCES recipes (id) ON DELETE CASCADE,
-    saved_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    PRIMARY KEY (user_id, recipe_id)
-) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS user_recipes_saved_at ON user_recipes (user_id, saved_at DESC);
-"""
 
 # Columns derived from the JSON and normalized for search. ``init_db`` creates
 # and fills them in older databases; every insert/update rewrites them.
@@ -82,14 +47,14 @@ SUMMARY_COLUMNS = """
     categories,
     author,
     site,
-    json_extract(data, '$.title')         AS title,
-    json_extract(data, '$.image')         AS image,
-    json_extract(data, '$.site_name')     AS site_name,
-    json_extract(data, '$.host')          AS host,
-    json_extract(data, '$.total_time')    AS total_time,
-    json_extract(data, '$.yields')        AS yields,
-    json_extract(data, '$.ratings')       AS rating,
-    json_extract(data, '$.ratings_count') AS ratings_count
+    data ->> 'title'         AS title,
+    data ->> 'image'         AS image,
+    data ->> 'site_name'     AS site_name,
+    data ->> 'host'          AS host,
+    data ->> 'total_time'    AS total_time,
+    data ->> 'yields'        AS yields,
+    data ->> 'ratings'       AS rating,
+    data ->> 'ratings_count' AS ratings_count
 """
 
 
@@ -131,14 +96,12 @@ def _prepare_db_file() -> None:
         logger.info("Moved existing database from %s to %s", legacy, target)
 
 
-def connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(db_path(), check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+def connect() -> Connection:
+    url = get_settings().database_url
+    return PostgresConnection(url.get_secret_value()) if url else SqliteConnection(db_path())
 
 
-def get_connection() -> Iterator[sqlite3.Connection]:
+def get_connection() -> Iterator[Connection]:
     """FastAPI dependency: one connection per request."""
     conn = connect()
     try:
@@ -148,15 +111,19 @@ def get_connection() -> Iterator[sqlite3.Connection]:
 
 
 def init_db() -> None:
-    _prepare_db_file()
-    # sqlite3's own context manager only commits; ``closing`` also closes.
-    with closing(connect()) as conn, conn:
-        conn.executescript(SCHEMA)
-        _migrate(conn)
+    if get_settings().database_url is None:
+        _prepare_db_file()
+    with closing(connect()) as conn:
+        conn.create_schema()
+        with conn.transaction(exclusive=True):
+            if isinstance(conn, SqliteConnection):
+                _migrate_sqlite(conn)
+            _create_first_user(conn)
 
 
-def _migrate(conn: sqlite3.Connection) -> None:
-    existing = {row["name"] for row in conn.execute("PRAGMA table_info(recipes)")}
+def _migrate_sqlite(conn: SqliteConnection) -> None:
+    """Updates databases from before the current columns. Postgres never had those versions."""
+    existing = conn.columns("recipes")
     if "html" not in existing:
         # Stays NULL until the page is downloaded again (recipes-refresh --missing-html).
         conn.execute("ALTER TABLE recipes ADD COLUMN html BLOB")
@@ -166,12 +133,16 @@ def _migrate(conn: sqlite3.Connection) -> None:
     missing = " OR ".join(f"{c} IS NULL" for c in DERIVED_COLUMNS)
     for row in conn.execute(f"SELECT id, data FROM recipes WHERE {missing}").fetchall():
         _write_derived(conn, row["id"], json.loads(row["data"]))
-    if conn.execute("SELECT 1 FROM users").fetchone() is None:
+
+
+def _create_first_user(conn: Connection) -> None:
+    if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None:
         # Recipes saved before there were users belong to the local user.
-        user_id = conn.execute("INSERT INTO users DEFAULT VALUES").lastrowid
+        user_id = conn.execute("INSERT INTO users DEFAULT VALUES RETURNING id").fetchone()["id"]
         conn.execute(
-            "INSERT INTO user_recipes (user_id, recipe_id, saved_at) SELECT ?, id, created_at FROM recipes",
-            (user_id,),
+            "INSERT INTO user_recipes (user_id, recipe_id, saved_at)"
+            " SELECT :user_id, id, created_at FROM recipes",
+            {"user_id": user_id},
         )
 
 
@@ -179,7 +150,7 @@ def _derived(data: RecipeData) -> dict[str, str]:
     return {column: derive(data) for column, derive in DERIVED_COLUMNS.items()}
 
 
-def _write_derived(conn: sqlite3.Connection, recipe_id: int, data: RecipeData) -> None:
+def _write_derived(conn: Connection, recipe_id: int, data: RecipeData) -> None:
     values = _derived(data)
     assignments = ", ".join(f"{c} = :{c}" for c in values)
     conn.execute(f"UPDATE recipes SET {assignments} WHERE id = :id", {**values, "id": recipe_id})
@@ -193,19 +164,31 @@ def _decompress(blob: bytes) -> str:
     return gzip.decompress(blob).decode("utf-8")
 
 
-def _row_to_recipe(row: sqlite3.Row) -> StoredRecipe:
+def _row_to_recipe(row: Row) -> StoredRecipe:
     return {"id": row["id"], "created_at": row["created_at"], "data": json.loads(row["data"])}
+
+
+def _without_nul(value: Any) -> Any:
+    """Drops NUL characters, which a page's JSON can escape and Postgres can't store."""
+    if isinstance(value, str):
+        return value.replace("\0", "")
+    if isinstance(value, list):
+        return [_without_nul(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _without_nul(item) for key, item in value.items()}
+    return value
 
 
 def _dump(data: RecipeData) -> str:
     return json.dumps(data, ensure_ascii=False, default=str)
 
 
-def insert_recipe(conn: sqlite3.Connection, source_url: str, data: RecipeData, html: str) -> int | None:
+def insert_recipe(conn: Connection, source_url: str, data: RecipeData, html: str) -> int | None:
     """Saves a new recipe with the page it was parsed from.
 
     Returns its id, or ``None`` if ``source_url`` is already saved.
     """
+    data = _without_nul(data)
     values: dict[str, str | bytes] = {
         "source_url": source_url,
         "data": _dump(data),
@@ -214,26 +197,24 @@ def insert_recipe(conn: sqlite3.Connection, source_url: str, data: RecipeData, h
     }
     columns = ", ".join(values)
     placeholders = ", ".join(f":{c}" for c in values)
-    try:
-        with conn:
-            cur = conn.execute(f"INSERT INTO recipes ({columns}) VALUES ({placeholders})", values)
-    except sqlite3.IntegrityError as exc:
-        if "recipes.source_url" in str(exc):
-            return None
-        raise
-    if cur.lastrowid is None:
-        raise RuntimeError("INSERT returned no row id")
-    return cur.lastrowid
+    with conn.transaction():
+        row = conn.execute(
+            f"INSERT INTO recipes ({columns}) VALUES ({placeholders})"
+            " ON CONFLICT (source_url) DO NOTHING RETURNING id",
+            values,
+        ).fetchone()
+    return row["id"] if row else None
 
 
-def update_recipe(
-    conn: sqlite3.Connection, recipe_id: int, data: RecipeData, html: str | None = None
-) -> None:
+def update_recipe(conn: Connection, recipe_id: int, data: RecipeData, html: str | None = None) -> None:
     """Replaces the recipe JSON and its derived columns; also the stored page if ``html`` is given."""
-    with conn:
-        conn.execute("UPDATE recipes SET data = ? WHERE id = ?", (_dump(data), recipe_id))
+    data = _without_nul(data)
+    with conn.transaction():
+        conn.execute("UPDATE recipes SET data = :data WHERE id = :id", {"data": _dump(data), "id": recipe_id})
         if html is not None:
-            conn.execute("UPDATE recipes SET html = ? WHERE id = ?", (_compress(html), recipe_id))
+            conn.execute(
+                "UPDATE recipes SET html = :html WHERE id = :id", {"html": _compress(html), "id": recipe_id}
+            )
         _write_derived(conn, recipe_id, data)
 
 
@@ -243,39 +224,44 @@ class Source(NamedTuple):
     has_html: bool
 
 
-def all_sources(conn: sqlite3.Connection) -> list[Source]:
-    rows = conn.execute("SELECT id, source_url, html IS NOT NULL AS has_html FROM recipes ORDER BY id")
+def all_sources(conn: Connection) -> list[Source]:
+    rows = conn.execute(
+        "SELECT id, source_url, html IS NOT NULL AS has_html FROM recipes ORDER BY id"
+    ).fetchall()
     return [Source(r["id"], r["source_url"], bool(r["has_html"])) for r in rows]
 
 
-def get_html(conn: sqlite3.Connection, recipe_id: int) -> str | None:
+def get_html(conn: Connection, recipe_id: int) -> str | None:
     """The stored page of a recipe, or ``None`` if it has none (or doesn't exist)."""
-    row = conn.execute("SELECT html FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+    row = conn.execute("SELECT html FROM recipes WHERE id = :id", {"id": recipe_id}).fetchone()
     return _decompress(row["html"]) if row and row["html"] is not None else None
 
 
-def get_recipe(conn: sqlite3.Connection, recipe_id: int) -> StoredRecipe | None:
-    row = conn.execute("SELECT id, created_at, data FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+def get_recipe(conn: Connection, recipe_id: int) -> StoredRecipe | None:
+    row = conn.execute(
+        "SELECT id, created_at, data FROM recipes WHERE id = :id", {"id": recipe_id}
+    ).fetchone()
     return _row_to_recipe(row) if row else None
 
 
-def find_recipe(conn: sqlite3.Connection, url: str) -> int | None:
+def find_recipe(conn: Connection, url: str) -> int | None:
     """Id of the recipe imported from ``url``, by anyone."""
-    row = conn.execute("SELECT id FROM recipes WHERE source_url = ?", (url,)).fetchone()
+    row = conn.execute("SELECT id FROM recipes WHERE source_url = :url", {"url": url}).fetchone()
     return row["id"] if row else None
 
 
-def save_to_library(conn: sqlite3.Connection, user_id: int, recipe_id: int) -> bool:
+def save_to_library(conn: Connection, user_id: int, recipe_id: int) -> bool:
     """Puts a recipe in the user's library. Returns ``False`` if it was already there."""
-    with conn:
+    with conn.transaction():
         cur = conn.execute(
-            "INSERT INTO user_recipes (user_id, recipe_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
-            (user_id, recipe_id),
+            "INSERT INTO user_recipes (user_id, recipe_id) VALUES (:user_id, :recipe_id)"
+            " ON CONFLICT DO NOTHING",
+            {"user_id": user_id, "recipe_id": recipe_id},
         )
     return cur.rowcount == 1
 
 
-def get_library_recipe(conn: sqlite3.Connection, user_id: int, recipe_id: int) -> StoredRecipe | None:
+def get_library_recipe(conn: Connection, user_id: int, recipe_id: int) -> StoredRecipe | None:
     """A recipe, or ``None`` if it isn't in the user's library."""
     row = conn.execute(
         f"SELECT id, saved_at AS created_at, data FROM {LIBRARY} WHERE id = :id",
@@ -284,17 +270,16 @@ def get_library_recipe(conn: sqlite3.Connection, user_id: int, recipe_id: int) -
     return _row_to_recipe(row) if row else None
 
 
-def _row_to_user(row: sqlite3.Row) -> User:
+def _row_to_user(row: Row) -> User:
     return {"id": row["id"], "name": row["name"], "email": row["email"]}
 
 
-def local_user(conn: sqlite3.Connection) -> User:
+def local_user(conn: Connection) -> User:
     """The user of an app without login. Created again if an account took over the first one."""
     query = "SELECT id, name, email FROM users WHERE subject IS NULL ORDER BY id LIMIT 1"
     row = conn.execute(query).fetchone()
     if row is None:
-        with conn:
-            conn.execute("BEGIN IMMEDIATE")
+        with conn.transaction(exclusive=True):
             row = conn.execute(query).fetchone()
             if row is None:
                 conn.execute("INSERT INTO users DEFAULT VALUES")
@@ -302,17 +287,14 @@ def local_user(conn: sqlite3.Connection) -> User:
     return _row_to_user(row)
 
 
-def login_user(
-    conn: sqlite3.Connection, issuer: str, subject: str, name: str | None, email: str | None
-) -> User:
+def login_user(conn: Connection, issuer: str, subject: str, name: str | None, email: str | None) -> User:
     """The user with this identity, created on the first login.
 
     The very first account takes over the local user, and with it the library
     built before login was configured.
     """
     values = {"issuer": issuer, "subject": subject, "name": name, "email": email}
-    with conn:
-        conn.execute("BEGIN IMMEDIATE")
+    with conn.transaction(exclusive=True):
         if conn.execute("SELECT 1 FROM users WHERE subject IS NOT NULL").fetchone() is None:
             conn.execute(
                 "UPDATE users SET issuer = :issuer, subject = :subject"
@@ -338,31 +320,38 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def create_session(conn: sqlite3.Connection, user_id: int) -> str:
+def create_session(conn: Connection, user_id: int) -> str:
     """Opens a session and returns its token, of which only the hash is stored."""
     token = secrets.token_urlsafe(32)
     now = _now()
-    with conn:
-        conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now.isoformat(),))
+    with conn.transaction():
+        conn.execute("DELETE FROM sessions WHERE expires_at <= :now", {"now": now.isoformat()})
         conn.execute(
-            "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
-            (_hash_token(token), user_id, (now + SESSION_LIFETIME).isoformat()),
+            "INSERT INTO sessions (token_hash, user_id, expires_at)"
+            " VALUES (:token_hash, :user_id, :expires_at)",
+            {
+                "token_hash": _hash_token(token),
+                "user_id": user_id,
+                "expires_at": (now + SESSION_LIFETIME).isoformat(),
+            },
         )
     return token
 
 
-def session_user(conn: sqlite3.Connection, token: str) -> User | None:
+def session_user(conn: Connection, token: str) -> User | None:
     row = conn.execute(
         "SELECT users.id, name, email FROM sessions JOIN users ON users.id = user_id"
-        " WHERE token_hash = ? AND expires_at > ?",
-        (_hash_token(token), _now().isoformat()),
+        " WHERE token_hash = :token_hash AND expires_at > :now",
+        {"token_hash": _hash_token(token), "now": _now().isoformat()},
     ).fetchone()
     return _row_to_user(row) if row else None
 
 
-def delete_session(conn: sqlite3.Connection, token: str) -> None:
-    with conn:
-        conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_hash_token(token),))
+def delete_session(conn: Connection, token: str) -> None:
+    with conn.transaction():
+        conn.execute(
+            "DELETE FROM sessions WHERE token_hash = :token_hash", {"token_hash": _hash_token(token)}
+        )
 
 
 def _like_pattern(term: str) -> str:
@@ -371,7 +360,7 @@ def _like_pattern(term: str) -> str:
 
 
 def list_recipes(
-    conn: sqlite3.Connection,
+    conn: Connection,
     user_id: int,
     *,
     category: str | None = None,
@@ -387,24 +376,21 @@ def list_recipes(
     where: list[str] = []
     params: dict[str, str | int] = {"user_id": user_id}
     if q and fold(q):
-        # SQLite's LIKE only ignores case for ASCII, so both the column and the
+        # LIKE treats case and accents differently in each database, so both the column and the
         # term are normalized (no accents, lowercase) before comparing.
         where.append("title_search LIKE :q ESCAPE '\\'")
         params["q"] = _like_pattern(fold(q))
     if category:
-        where.append(
-            "EXISTS (SELECT 1 FROM json_each(recipes.categories)"
-            " WHERE json_extract(value, '$.slug') = :category)"
-        )
+        where.append(f"EXISTS (SELECT 1 FROM {conn.each_category} WHERE item.value ->> 'slug' = :category)")
         params["category"] = category
     if author:
-        where.append("json_extract(author, '$.slug') = :author")
+        where.append("author ->> 'slug' = :author")
         params["author"] = author
     if site:
-        where.append("json_extract(site, '$.slug') = :site")
+        where.append("site ->> 'slug' = :site")
         params["site"] = site
     clause = f"WHERE {' AND '.join(where)}" if where else ""
-    total = conn.execute(f"SELECT COUNT(*) FROM {LIBRARY} {clause}", params).fetchone()[0]
+    total = conn.execute(f"SELECT COUNT(*) AS total FROM {LIBRARY} {clause}", params).fetchone()["total"]
     limit_clause = ""
     if limit is not None:
         limit_clause = "LIMIT :limit"
@@ -419,11 +405,11 @@ def list_recipes(
     return total, items
 
 
-def list_categories(conn: sqlite3.Connection, user_id: int) -> list[NamedCountItem]:
+def list_categories(conn: Connection, user_id: int) -> list[NamedCountItem]:
     """Categories in the user's library, with their most common spelling and recipe count."""
     rows = conn.execute(
-        "SELECT recipes.id, json_extract(value, '$.slug') AS slug, json_extract(value, '$.name') AS name"
-        f" FROM {LIBRARY}, json_each(recipes.categories)",
+        "SELECT recipes.id, item.value ->> 'slug' AS slug, item.value ->> 'name' AS name"
+        f" FROM {LIBRARY}, {conn.each_category}",
         {"user_id": user_id},
     ).fetchall()
     names: dict[str, Counter[str]] = {}
@@ -434,15 +420,13 @@ def list_categories(conn: sqlite3.Connection, user_id: int) -> list[NamedCountIt
     return _ranked(names, {slug: len(ids) for slug, ids in recipes.items()})
 
 
-def list_facet(
-    conn: sqlite3.Connection, user_id: int, column: Literal["author", "site"]
-) -> list[NamedCountItem]:
+def list_facet(conn: Connection, user_id: int, column: Literal["author", "site"]) -> list[NamedCountItem]:
     """Distinct values of a ``{name, slug}`` column in the user's library, with recipe counts."""
     if column not in ("author", "site"):  # interpolated into SQL below
         raise ValueError(column)
     rows = conn.execute(
-        f"SELECT json_extract({column}, '$.slug') AS slug, json_extract({column}, '$.name') AS name"
-        f" FROM {LIBRARY} WHERE json_extract({column}, '$.slug') IS NOT NULL",
+        f"SELECT {column} ->> 'slug' AS slug, {column} ->> 'name' AS name"
+        f" FROM {LIBRARY} WHERE {column} ->> 'slug' IS NOT NULL",
         {"user_id": user_id},
     ).fetchall()
     names: dict[str, Counter[str]] = {}

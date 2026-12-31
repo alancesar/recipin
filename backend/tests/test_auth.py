@@ -150,7 +150,7 @@ def test_expired_session(server, provider):
     browser = server()
     login(browser, provider, "ana")
     conn = db.connect()
-    with conn:
+    with conn.transaction():
         conn.execute("UPDATE sessions SET expires_at = '2020-01-01T00:00:00+00:00'")
     conn.close()
     assert browser.get("/api/auth/me").status_code == 401

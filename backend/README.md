@@ -2,7 +2,7 @@
 
 REST API (FastAPI) that imports recipes from a URL with
 [recipe-scrapers](https://github.com/hhursev/recipe-scrapers) and stores them in
-SQLite: the original page, compressed, and the recipe parsed from it as a JSON
+SQLite or Postgres: the original page, compressed, and the recipe parsed from it as a JSON
 document.
 
 ## Running
@@ -18,6 +18,9 @@ Environment variables (read by `Settings` in `config.py`):
 
 - `RECIPES_DB`: path to the SQLite database (default `recipes.db`; in Docker,
   `/data/db/recipes.db`). Missing parent directories are created on startup.
+- `RECIPES_DATABASE_URL`: a Postgres database to use instead of SQLite, e.g.
+  `postgresql://user:password@host/recipes`. The tables are created on startup.
+  libpq's variables, such as `PGPASSWORD`, work too
 - `HOST` / `PORT`: server address (default `127.0.0.1:8000`)
 - `RECIPES_CORS_ORIGINS`: allowed origins, comma-separated (default `*`)
 - `RECIPES_OIDC_ISSUER`, `RECIPES_OIDC_CLIENT_ID`, `RECIPES_OIDC_CLIENT_SECRET` and
@@ -110,6 +113,10 @@ In `recipes`:
 - `data`: the scraper JSON, a cache of parsing `html` so reads don't parse
   pages. The groupings shown on screen are derived from it when reading.
 
+In Postgres the JSON columns are `JSONB` and `html` is `BYTEA`; the tables are
+otherwise the same. Queries are written once, in the SQL both databases share,
+and `engine.py` holds what differs.
+
 The remaining columns are derived from `data` and normalized for search
 (`DERIVED_COLUMNS` in `db.py`). Every insert/update rewrites them, and in older
 databases they are created and filled when the API starts:
@@ -118,8 +125,8 @@ databases they are created and filled when the API starts:
   `recipeCategory` or from recipe-scrapers' `category` string (which joins lists
   with commas), without duplicates. The slug has no accents and uses hyphens
   (`paes-salgados`).
-- `title_search`: the title without accents, lowercased. SQLite's `LIKE` only
-  ignores case for ASCII, so the `?q=` search compares this column with the term
+- `title_search`: the title without accents, lowercased. `LIKE` treats case
+  and accents differently in each database, so the `?q=` search compares this column with the term
   normalized the same way (`pao` finds "Pão de queijo").
 - `author`: JSON `{name, slug}` of whoever published it (on TudoGostoso, the
   person; on Panelinha, the brand itself). ALL CAPS names become "Title Case".
@@ -132,6 +139,8 @@ sqlite3 recipes.db "select id, json_extract(data, '$.title') from recipes"
 ```
 
 ### Docker volume, backup and restore
+
+This is about SQLite. For Postgres, use `pg_dump` and `pg_restore`.
 
 In Docker (`Dockerfile` + `compose.yaml`), the `recipes-data` volume is mounted
 at `/data` and `RECIPES_DB` points to `/data/db/recipes.db`, keeping SQLite and
@@ -188,7 +197,8 @@ report it (exit code 1).
 | `oidc.py` | OpenID Connect protocol: redirect, code exchange, ID token checks |
 | `presenters.py` | Stored JSON → API responses (ingredient and instruction groups) |
 | `schemas.py` | Pydantic request/response models |
-| `db.py` | SQLite access, migrations and derived columns |
+| `engine.py` | SQLite and Postgres connections: schema, transactions and dialect |
+| `db.py` | Queries, migrations and derived columns |
 | `scraper.py` | Download (with retries) and extraction; errors derive from `ScrapeError` |
 | `normalize.py` | Categories, authors, sites, slugs and search text |
 | `types.py` | Types shared by the modules above |
@@ -205,7 +215,15 @@ uv run ruff format          # formatting
 uv run mypy src             # type checking (strict)
 ```
 
-CI runs all four.
+To run the tests on Postgres, point them at a database they can **erase**:
+
+```sh
+docker run --rm -d -p 5432:5432 -e POSTGRES_USER=recipes -e POSTGRES_PASSWORD=recipes \
+  -e POSTGRES_DB=recipes_test postgres:18-alpine
+RECIPES_TEST_DATABASE_URL=postgresql://recipes:recipes@localhost:5432/recipes_test uv run pytest
+```
+
+CI runs all of them, with the tests on both databases.
 
 `tests/pages/` holds real pages as the app stores them (`<name>.html.gz`), each
 with the recipe it should parse into (`<name>.json`). To add one, copy a

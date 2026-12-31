@@ -61,8 +61,8 @@ def test_refresh_only_given_ids(saved, monkeypatch, sample):
 
 def test_refresh_only_recipes_without_page(saved, monkeypatch, sample):
     conn = db.connect()
-    with conn:
-        conn.execute("UPDATE recipes SET html = NULL WHERE id = ?", (saved[1],))
+    with conn.transaction():
+        conn.execute("UPDATE recipes SET html = NULL WHERE id = :id", {"id": saved[1]})
     conn.close()
     monkeypatch.setattr(scraper, "scrape", new_version(sample))
     assert refresh.main(["--missing-html"]) == 0

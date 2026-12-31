@@ -26,7 +26,7 @@ The "pin" is as in bookmarking. The interface is in Brazilian Portuguese.
 
 | Part | Tech |
 |---|---|
-| [`backend/`](backend/README.md) | Python, FastAPI, SQLite (recipes stored as JSON documents), `uv` |
+| [`backend/`](backend/README.md) | Python, FastAPI, SQLite or Postgres (recipes stored as JSON documents), `uv` |
 | [`frontend/`](frontend/README.md) | Vite, React, TypeScript, Tailwind v4, TanStack Query, react-router |
 | Design | [Paper](https://app.paper.design/file/01M94FC7MP1AJQ7F9CXGKXETM4/p-3-0), the source of the design tokens |
 
@@ -72,6 +72,20 @@ RECIPES_OIDC_CLIENT_SECRET=...
 RECIPES_PUBLIC_URL=https://recipes.example.com
 ```
 
+### SQLite or Postgres
+
+The data lives in SQLite unless you choose Postgres. To run one next to the app,
+set its password and add the second Compose file, both in `.env`:
+
+```sh
+COMPOSE_FILE=compose.yaml:compose.postgres.yaml
+POSTGRES_PASSWORD=...
+```
+
+To use a Postgres you already have, set only
+`RECIPES_DATABASE_URL=postgresql://user:password@host/database`. Choosing
+Postgres starts with an empty library: recipes saved in SQLite stay there.
+
 The maintenance commands run inside the `api` container:
 
 ```sh
@@ -79,7 +93,7 @@ docker compose exec api recipes-reparse
 docker compose exec api recipes-refresh --missing-html
 ```
 
-To back up and restore the database directory in the volume:
+To back up and restore the SQLite database directory in the volume:
 
 ```sh
 # Back up /data/db from the recipes-data volume
@@ -96,7 +110,7 @@ docker compose up -d
 ## Tests and checks
 
 ```sh
-cd backend && uv run pytest
+cd backend && uv run pytest      # on SQLite; see its README to run on Postgres
 cd frontend && npm run build && npm run lint
 ```
 
