@@ -3,6 +3,12 @@ services:
     build: ./backend
     volumes:
       - recipes-data:/data
+    environment:
+      # Login (optional): leave them unset to run for a single local user.
+      RECIPES_OIDC_ISSUER: ${RECIPES_OIDC_ISSUER:-}
+      RECIPES_OIDC_CLIENT_ID: ${RECIPES_OIDC_CLIENT_ID:-}
+      RECIPES_OIDC_CLIENT_SECRET: ${RECIPES_OIDC_CLIENT_SECRET:-}
+      RECIPES_PUBLIC_URL: ${RECIPES_PUBLIC_URL:-}
     restart: unless-stopped
 
   web:

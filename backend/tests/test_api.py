@@ -60,7 +60,7 @@ def test_create_when_another_request_saved_it_first(client, monkeypatch, sample,
     def insert_after_another_request(conn, source_url, data, html):
         other = db.connect()
         try:
-            real_insert(other, source_url, data, html)
+            db.save_to_library(other, db.local_user(other)["id"], real_insert(other, source_url, data, html))
         finally:
             other.close()
         return real_insert(conn, source_url, data, html)

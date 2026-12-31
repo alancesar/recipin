@@ -9,6 +9,13 @@ class RecipeCreate(BaseModel):
     url: HttpUrl
 
 
+class Me(BaseModel):
+    name: str | None = None
+    email: str | None = None
+    login_enabled: bool
+    """False when the app runs for a single local user, with nothing to log out of."""
+
+
 class Named(BaseModel):
     """Category, author or site: a display name and a slug for filtering."""
 

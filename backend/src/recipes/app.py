@@ -11,11 +11,12 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 import uvicorn
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Response, status
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import db, presenters, scraper
+from . import auth, db, presenters, scraper
 from .config import get_settings
+from .deps import Conn, CurrentUser
 from .normalize import slugify
 from .schemas import (
     ErrorResponse,
@@ -43,8 +44,6 @@ app.add_middleware(
 
 logger = logging.getLogger(__name__)
 
-Conn = Annotated[sqlite3.Connection, Depends(db.get_connection)]
-
 router = APIRouter(prefix="/api")
 
 
@@ -56,6 +55,7 @@ def health() -> dict[str, str]:
 @router.get("/recipes", response_model=RecipeList)
 def list_recipes(
     conn: Conn,
+    user: CurrentUser,
     category: Annotated[str | None, Query(description="Category slug, e.g. `bolos-e-tortas-doces`")] = None,
     q: Annotated[str | None, Query(description="Part of the title; ignores accents and case")] = None,
     author: Annotated[str | None, Query(description="Author slug, e.g. `panelinha`")] = None,
@@ -68,6 +68,7 @@ def list_recipes(
 ) -> RecipeList:
     count, rows = db.list_recipes(
         conn,
+        user["id"],
         category=slugify(category) if category else None,
         q=q,
         author=slugify(author) if author else None,
@@ -78,21 +79,21 @@ def list_recipes(
 
 
 @router.get("/categories", response_model=list[NamedCount])
-def list_categories(conn: Conn) -> list[NamedCount]:
+def list_categories(conn: Conn, user: CurrentUser) -> list[NamedCount]:
     """Categories in use in the library, most frequent first."""
-    return [NamedCount(**c) for c in db.list_categories(conn)]
+    return [NamedCount(**c) for c in db.list_categories(conn, user["id"])]
 
 
 @router.get("/authors", response_model=list[NamedCount])
-def list_authors(conn: Conn) -> list[NamedCount]:
+def list_authors(conn: Conn, user: CurrentUser) -> list[NamedCount]:
     """Authors with recipes in the library."""
-    return [NamedCount(**a) for a in db.list_facet(conn, "author")]
+    return [NamedCount(**a) for a in db.list_facet(conn, user["id"], "author")]
 
 
 @router.get("/sites", response_model=list[NamedCount])
-def list_sites(conn: Conn) -> list[NamedCount]:
+def list_sites(conn: Conn, user: CurrentUser) -> list[NamedCount]:
     """Sites the recipes come from."""
-    return [NamedCount(**s) for s in db.list_facet(conn, "site")]
+    return [NamedCount(**s) for s in db.list_facet(conn, user["id"], "site")]
 
 
 @router.get(
@@ -100,8 +101,8 @@ def list_sites(conn: Conn) -> list[NamedCount]:
     response_model=Recipe,
     responses={404: {"model": ErrorResponse}},
 )
-def get_recipe(recipe_id: int, conn: Conn) -> Recipe:
-    row = db.get_recipe(conn, recipe_id)
+def get_recipe(recipe_id: int, conn: Conn, user: CurrentUser) -> Recipe:
+    row = db.get_library_recipe(conn, user["id"], recipe_id)
     if row is None:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND,
@@ -115,18 +116,26 @@ def get_recipe(recipe_id: int, conn: Conn) -> Recipe:
     response_model=Recipe,
     status_code=status.HTTP_201_CREATED,
     responses={
-        200: {"model": Recipe, "description": "The recipe was already in the library"},
+        200: {"model": Recipe, "description": "The recipe was already in the user's library"},
         422: {"model": ErrorResponse},
         502: {"model": ErrorResponse},
     },
 )
-def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Recipe:
-    url = str(payload.url)
-
-    existing = db.get_by_url(conn, url)
-    if existing:
+def create_recipe(payload: RecipeCreate, conn: Conn, user: CurrentUser, response: Response) -> Recipe:
+    recipe_id = _import(conn, str(payload.url))
+    if not db.save_to_library(conn, user["id"], recipe_id):
         response.status_code = status.HTTP_200_OK
-        return presenters.to_recipe(existing)
+    row = db.get_library_recipe(conn, user["id"], recipe_id)
+    if row is None:
+        raise RuntimeError(f"recipe #{recipe_id} vanished right after being saved")
+    return presenters.to_recipe(row)
+
+
+def _import(conn: sqlite3.Connection, url: str) -> int:
+    """Id of the recipe at ``url``, downloading it only if nobody has imported it yet."""
+    recipe_id = db.find_recipe(conn, url)
+    if recipe_id is not None:
+        return recipe_id
 
     try:
         data, html = scraper.scrape(url)
@@ -147,25 +156,22 @@ def create_recipe(payload: RecipeCreate, conn: Conn, response: Response) -> Reci
         ) from exc
 
     source_url = _source_url(url, data.get("canonical_url"))
-    existing = db.get_by_url(conn, source_url)
-    if existing:
-        response.status_code = status.HTTP_200_OK
-        return presenters.to_recipe(existing)
-
+    recipe_id = db.find_recipe(conn, source_url)
+    if recipe_id is not None:
+        return recipe_id
     recipe_id = db.insert_recipe(conn, source_url, data, html)
     if recipe_id is None:
         # Another request saved the same URL between the lookup and the insert.
-        response.status_code = status.HTTP_200_OK
-        row = db.get_by_url(conn, source_url)
+        recipe_id = db.find_recipe(conn, source_url)
     else:
         logger.info("Saved recipe #%d from %s", recipe_id, source_url)
-        row = db.get_recipe(conn, recipe_id)
-    if row is None:
+    if recipe_id is None:
         raise RuntimeError(f"recipe for {source_url} vanished right after being saved")
-    return presenters.to_recipe(row)
+    return recipe_id
 
 
 app.include_router(router)
+app.include_router(auth.router)
 
 
 def _site_host(url: str) -> str:

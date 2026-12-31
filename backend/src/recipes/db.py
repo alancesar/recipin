@@ -3,25 +3,31 @@
 Each recipe keeps the page it came from (``html``, gzip-compressed) as the source
 of truth. The recipe JSON (``data``) and the search columns derived from it are a
 cache of parsing that page, rebuilt by ``recipes-reparse``.
+
+Recipes are a catalog shared by everyone, one row per URL. ``user_recipes`` says
+which ones are in each person's library.
 """
 
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import logging
 import os
+import secrets
 import shutil
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
 from .config import get_settings
 from .normalize import author_item, category_items, fold, site_item
-from .types import NamedCountItem, RecipeData, StoredRecipe
+from .types import NamedCountItem, RecipeData, StoredRecipe, User
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS recipes (
@@ -32,6 +38,30 @@ CREATE TABLE IF NOT EXISTS recipes (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS recipes_created_at ON recipes (created_at DESC);
+-- issuer and subject identify the person at the OIDC provider. Both are NULL for
+-- the local user, who owns the library while login is not configured.
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    issuer TEXT,
+    subject TEXT,
+    name TEXT,
+    email TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (issuer, subject),
+    CHECK ((issuer IS NULL) = (subject IS NULL))
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS user_recipes (
+    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    recipe_id INTEGER NOT NULL REFERENCES recipes (id) ON DELETE CASCADE,
+    saved_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (user_id, recipe_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS user_recipes_saved_at ON user_recipes (user_id, saved_at DESC);
 """
 
 # Columns derived from the JSON and normalized for search. ``init_db`` creates
@@ -48,7 +78,7 @@ DERIVED_COLUMNS: dict[str, Callable[[RecipeData], str]] = {
 
 SUMMARY_COLUMNS = """
     id,
-    created_at,
+    saved_at                              AS created_at,
     categories,
     author,
     site,
@@ -62,6 +92,14 @@ SUMMARY_COLUMNS = """
     json_extract(data, '$.ratings_count') AS ratings_count
 """
 
+
+# The recipes in the library of ``:user_id``.
+LIBRARY = """
+    recipes JOIN user_recipes
+        ON user_recipes.recipe_id = recipes.id AND user_recipes.user_id = :user_id
+"""
+
+SESSION_LIFETIME = timedelta(days=30)
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +134,7 @@ def _prepare_db_file() -> None:
 def connect() -> sqlite3.Connection:
     conn = sqlite3.connect(db_path(), check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
 
@@ -127,6 +166,13 @@ def _migrate(conn: sqlite3.Connection) -> None:
     missing = " OR ".join(f"{c} IS NULL" for c in DERIVED_COLUMNS)
     for row in conn.execute(f"SELECT id, data FROM recipes WHERE {missing}").fetchall():
         _write_derived(conn, row["id"], json.loads(row["data"]))
+    if conn.execute("SELECT 1 FROM users").fetchone() is None:
+        # Recipes saved before there were users belong to the local user.
+        user_id = conn.execute("INSERT INTO users DEFAULT VALUES").lastrowid
+        conn.execute(
+            "INSERT INTO user_recipes (user_id, recipe_id, saved_at) SELECT ?, id, created_at FROM recipes",
+            (user_id,),
+        )
 
 
 def _derived(data: RecipeData) -> dict[str, str]:
@@ -213,9 +259,110 @@ def get_recipe(conn: sqlite3.Connection, recipe_id: int) -> StoredRecipe | None:
     return _row_to_recipe(row) if row else None
 
 
-def get_by_url(conn: sqlite3.Connection, url: str) -> StoredRecipe | None:
-    row = conn.execute("SELECT id, created_at, data FROM recipes WHERE source_url = ?", (url,)).fetchone()
+def find_recipe(conn: sqlite3.Connection, url: str) -> int | None:
+    """Id of the recipe imported from ``url``, by anyone."""
+    row = conn.execute("SELECT id FROM recipes WHERE source_url = ?", (url,)).fetchone()
+    return row["id"] if row else None
+
+
+def save_to_library(conn: sqlite3.Connection, user_id: int, recipe_id: int) -> bool:
+    """Puts a recipe in the user's library. Returns ``False`` if it was already there."""
+    with conn:
+        cur = conn.execute(
+            "INSERT INTO user_recipes (user_id, recipe_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
+            (user_id, recipe_id),
+        )
+    return cur.rowcount == 1
+
+
+def get_library_recipe(conn: sqlite3.Connection, user_id: int, recipe_id: int) -> StoredRecipe | None:
+    """A recipe, or ``None`` if it isn't in the user's library."""
+    row = conn.execute(
+        f"SELECT id, saved_at AS created_at, data FROM {LIBRARY} WHERE id = :id",
+        {"user_id": user_id, "id": recipe_id},
+    ).fetchone()
     return _row_to_recipe(row) if row else None
+
+
+def _row_to_user(row: sqlite3.Row) -> User:
+    return {"id": row["id"], "name": row["name"], "email": row["email"]}
+
+
+def local_user(conn: sqlite3.Connection) -> User:
+    """The user of an app without login. Created again if an account took over the first one."""
+    query = "SELECT id, name, email FROM users WHERE subject IS NULL ORDER BY id LIMIT 1"
+    row = conn.execute(query).fetchone()
+    if row is None:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(query).fetchone()
+            if row is None:
+                conn.execute("INSERT INTO users DEFAULT VALUES")
+                row = conn.execute(query).fetchone()
+    return _row_to_user(row)
+
+
+def login_user(
+    conn: sqlite3.Connection, issuer: str, subject: str, name: str | None, email: str | None
+) -> User:
+    """The user with this identity, created on the first login.
+
+    The very first account takes over the local user, and with it the library
+    built before login was configured.
+    """
+    values = {"issuer": issuer, "subject": subject, "name": name, "email": email}
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("SELECT 1 FROM users WHERE subject IS NOT NULL").fetchone() is None:
+            conn.execute(
+                "UPDATE users SET issuer = :issuer, subject = :subject"
+                " WHERE id = (SELECT MIN(id) FROM users WHERE subject IS NULL)",
+                values,
+            )
+        conn.execute(
+            "INSERT INTO users (issuer, subject, name, email) VALUES (:issuer, :subject, :name, :email)"
+            " ON CONFLICT (issuer, subject) DO UPDATE SET name = excluded.name, email = excluded.email",
+            values,
+        )
+        row = conn.execute(
+            "SELECT id, name, email FROM users WHERE issuer = :issuer AND subject = :subject", values
+        ).fetchone()
+    return _row_to_user(row)
+
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def create_session(conn: sqlite3.Connection, user_id: int) -> str:
+    """Opens a session and returns its token, of which only the hash is stored."""
+    token = secrets.token_urlsafe(32)
+    now = _now()
+    with conn:
+        conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now.isoformat(),))
+        conn.execute(
+            "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+            (_hash_token(token), user_id, (now + SESSION_LIFETIME).isoformat()),
+        )
+    return token
+
+
+def session_user(conn: sqlite3.Connection, token: str) -> User | None:
+    row = conn.execute(
+        "SELECT users.id, name, email FROM sessions JOIN users ON users.id = user_id"
+        " WHERE token_hash = ? AND expires_at > ?",
+        (_hash_token(token), _now().isoformat()),
+    ).fetchone()
+    return _row_to_user(row) if row else None
+
+
+def delete_session(conn: sqlite3.Connection, token: str) -> None:
+    with conn:
+        conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_hash_token(token),))
 
 
 def _like_pattern(term: str) -> str:
@@ -225,6 +372,7 @@ def _like_pattern(term: str) -> str:
 
 def list_recipes(
     conn: sqlite3.Connection,
+    user_id: int,
     *,
     category: str | None = None,
     q: str | None = None,
@@ -232,12 +380,12 @@ def list_recipes(
     site: str | None = None,
     limit: int | None = None,
 ) -> tuple[int, list[dict[str, Any]]]:
-    """Recipes matching the filters, most recent first.
+    """Recipes in the user's library matching the filters, most recently saved first.
 
     Returns the total number of matches and the items, capped at ``limit`` if given.
     """
     where: list[str] = []
-    params: dict[str, str | int] = {}
+    params: dict[str, str | int] = {"user_id": user_id}
     if q and fold(q):
         # SQLite's LIKE only ignores case for ASCII, so both the column and the
         # term are normalized (no accents, lowercase) before comparing.
@@ -256,13 +404,13 @@ def list_recipes(
         where.append("json_extract(site, '$.slug') = :site")
         params["site"] = site
     clause = f"WHERE {' AND '.join(where)}" if where else ""
-    total = conn.execute(f"SELECT COUNT(*) FROM recipes {clause}", params).fetchone()[0]
+    total = conn.execute(f"SELECT COUNT(*) FROM {LIBRARY} {clause}", params).fetchone()[0]
     limit_clause = ""
     if limit is not None:
         limit_clause = "LIMIT :limit"
         params["limit"] = limit
     rows = conn.execute(
-        f"SELECT {SUMMARY_COLUMNS} FROM recipes {clause} ORDER BY created_at DESC, id DESC {limit_clause}",
+        f"SELECT {SUMMARY_COLUMNS} FROM {LIBRARY} {clause} ORDER BY saved_at DESC, id DESC {limit_clause}",
         params,
     ).fetchall()
     items = [
@@ -271,11 +419,12 @@ def list_recipes(
     return total, items
 
 
-def list_categories(conn: sqlite3.Connection) -> list[NamedCountItem]:
-    """Categories in use, with their most common spelling and recipe count."""
+def list_categories(conn: sqlite3.Connection, user_id: int) -> list[NamedCountItem]:
+    """Categories in the user's library, with their most common spelling and recipe count."""
     rows = conn.execute(
         "SELECT recipes.id, json_extract(value, '$.slug') AS slug, json_extract(value, '$.name') AS name"
-        " FROM recipes, json_each(recipes.categories)"
+        f" FROM {LIBRARY}, json_each(recipes.categories)",
+        {"user_id": user_id},
     ).fetchall()
     names: dict[str, Counter[str]] = {}
     recipes: dict[str, set[int]] = {}
@@ -285,13 +434,16 @@ def list_categories(conn: sqlite3.Connection) -> list[NamedCountItem]:
     return _ranked(names, {slug: len(ids) for slug, ids in recipes.items()})
 
 
-def list_facet(conn: sqlite3.Connection, column: Literal["author", "site"]) -> list[NamedCountItem]:
-    """Distinct values of a ``{name, slug}`` column with recipe counts."""
+def list_facet(
+    conn: sqlite3.Connection, user_id: int, column: Literal["author", "site"]
+) -> list[NamedCountItem]:
+    """Distinct values of a ``{name, slug}`` column in the user's library, with recipe counts."""
     if column not in ("author", "site"):  # interpolated into SQL below
         raise ValueError(column)
     rows = conn.execute(
         f"SELECT json_extract({column}, '$.slug') AS slug, json_extract({column}, '$.name') AS name"
-        f" FROM recipes WHERE json_extract({column}, '$.slug') IS NOT NULL"
+        f" FROM {LIBRARY} WHERE json_extract({column}, '$.slug') IS NOT NULL",
+        {"user_id": user_id},
     ).fetchall()
     names: dict[str, Counter[str]] = {}
     for row in rows:
