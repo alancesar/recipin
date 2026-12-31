@@ -1,12 +1,13 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CircleAlert, Link2, LoaderCircle, X } from 'lucide-react'
+import { Link2, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Drawer } from 'vaul'
 import { ApiError, api } from '../api/client'
 import type { Recipe } from '../api/types'
 import { useIsDesktop } from '../lib/useMediaQuery'
+import { Alert } from './Alert'
 import { btn, cx } from './ui'
 
 const ERRORS: Record<string, { title: string; body: string }> = {
@@ -206,19 +207,7 @@ function AddRecipeForm({ url, onUrlChange, onSubmit, onCancel, pending, error, v
 
       {pending && <PreviewSkeleton />}
 
-      {err && (
-        <div
-          id={errorId}
-          role="alert"
-          className="flex gap-3 rounded-lg border border-destructive/30 bg-destructive-muted px-4 py-[14px]"
-        >
-          <CircleAlert size={18} className="mt-px shrink-0 text-destructive" />
-          <div className="flex flex-1 flex-col gap-1">
-            <p className="text-sm leading-[18px] font-semibold text-destructive">{err.title}</p>
-            <p className="text-sm leading-5 text-foreground">{err.body}</p>
-          </div>
-        </div>
-      )}
+      {err && <Alert id={errorId} title={err.title} body={err.body} />}
 
       {drawer ? (
         <div className="flex flex-col gap-2">

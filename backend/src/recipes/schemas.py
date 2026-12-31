@@ -2,14 +2,24 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, HttpUrl
+from typing import Annotated
+
+from pydantic import BaseModel, HttpUrl, StringConstraints
 
 
 class RecipeCreate(BaseModel):
     url: HttpUrl
 
 
+class MeUpdate(BaseModel):
+    # no control characters (Postgres rejects NUL in text)
+    name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80, pattern=r"^[^\x00-\x1f]*$")
+    ]
+
+
 class Me(BaseModel):
+    id: int
     name: str | None = None
     email: str | None = None
     login_enabled: bool

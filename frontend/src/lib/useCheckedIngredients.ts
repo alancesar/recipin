@@ -1,21 +1,22 @@
 import { useCallback, useState } from 'react'
+import { useMe } from './session'
 
-const key = (id: number) => `recipes:checked:${id}`
-
-function load(id: number): Set<string> {
+function load(key: string): Set<string> {
   try {
-    const raw = localStorage.getItem(key(id))
+    const raw = localStorage.getItem(key)
     return new Set(raw ? (JSON.parse(raw) as string[]) : [])
   } catch {
     return new Set()
   }
 }
 
-/** Ingredients checked off as set aside, stored per recipe in the browser. */
+/** Ingredients checked off as set aside, stored per recipe in the browser (and per person, with login). */
 export function useCheckedIngredients(id: number) {
-  const [state, setState] = useState(() => ({ id, checked: load(id) }))
+  const me = useMe()
+  const key = me.login_enabled ? `recipes:checked:u${me.id}:${id}` : `recipes:checked:${id}`
+  const [state, setState] = useState(() => ({ key, checked: load(key) }))
   // The recipe changed: reload during render, without an effect
-  if (state.id !== id) setState({ id, checked: load(id) })
+  if (state.key !== key) setState({ key, checked: load(key) })
 
   const toggle = useCallback(
     (item: string) => {
@@ -24,15 +25,15 @@ export function useCheckedIngredients(id: number) {
         if (next.has(item)) next.delete(item)
         else next.add(item)
         try {
-          localStorage.setItem(key(id), JSON.stringify([...next]))
+          localStorage.setItem(key, JSON.stringify([...next]))
         } catch {
           /* storage unavailable: keep it in memory only */
         }
-        return { id, checked: next }
+        return { key, checked: next }
       })
     },
-    [id],
+    [key],
   )
 
-  return { checked: state.id === id ? state.checked : load(id), toggle }
+  return { checked: state.key === key ? state.checked : load(key), toggle }
 }

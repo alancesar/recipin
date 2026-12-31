@@ -287,6 +287,11 @@ def local_user(conn: Connection) -> User:
     return _row_to_user(row)
 
 
+def rename_user(conn: Connection, user_id: int, name: str) -> None:
+    with conn.transaction():
+        conn.execute("UPDATE users SET name = :name WHERE id = :id", {"name": name, "id": user_id})
+
+
 def login_user(conn: Connection, issuer: str, subject: str, name: str | None, email: str | None) -> User:
     """The user with this identity, created on the first login.
 

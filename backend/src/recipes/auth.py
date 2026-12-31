@@ -11,7 +11,8 @@ from fastapi.responses import RedirectResponse
 from . import db, oidc
 from .config import OidcConfig, get_settings
 from .deps import SESSION_COOKIE, Conn, CurrentUser
-from .schemas import ErrorResponse, Me
+from .schemas import ErrorResponse, Me, MeUpdate
+from .types import User
 
 LOGIN_COOKIE = "recipin_login"
 LOGIN_COOKIE_PATH = "/api/auth"
@@ -102,7 +103,25 @@ def logout(request: Request, response: Response, conn: Conn) -> None:
 
 @router.get("/me", response_model=Me, responses={401: {"model": ErrorResponse}})
 def me(user: CurrentUser) -> Me:
-    return Me(name=user["name"], email=user["email"], login_enabled=get_settings().oidc is not None)
+    return _me(user)
+
+
+@router.put(
+    "/me", response_model=Me, responses={401: {"model": ErrorResponse}, 409: {"model": ErrorResponse}}
+)
+def update_me(body: MeUpdate, user: CurrentUser, conn: Conn) -> Me:
+    """Names the local user. With login on, the name comes from the provider."""
+    if get_settings().oidc is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            {"code": "managed_by_provider", "message": "O nome vem da conta usada para entrar."},
+        )
+    db.rename_user(conn, user["id"], body.name)
+    return _me({**user, "name": body.name})
+
+
+def _me(user: User) -> Me:
+    return Me(**user, login_enabled=get_settings().oidc is not None)
 
 
 def _failed(config: OidcConfig, reason: str) -> RedirectResponse:

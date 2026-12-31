@@ -1,5 +1,13 @@
 // Mirrors backend/src/recipes/schemas.py
 
+export interface Me {
+  id: number
+  name: string | null
+  email: string | null
+  /** False when the app runs for a single local user. */
+  login_enabled: boolean
+}
+
 export interface Category {
   name: string
   slug: string
