@@ -22,7 +22,7 @@ default. Set `API_PROXY_TARGET` to use another address.
   `/api/auth/me`.
 - `src/components/`: shared UI (header, dialogs/drawers, toast, image, badges).
 - `src/lib/`: formatting helpers and hooks.
-- `src/index.css`: the Tailwind `@theme` tokens, taken from the Paper file.
+- `src/index.css`: the Tailwind `@theme` design tokens.
 
 Routes and URL parameters (`categoria`, `autor`, `site`, `q`) are in Portuguese
 because they are part of the interface; the API uses the English names.

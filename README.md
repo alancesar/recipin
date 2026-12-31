@@ -28,7 +28,6 @@ The "pin" is as in bookmarking. The interface is in Brazilian Portuguese.
 |---|---|
 | [`backend/`](backend/README.md) | Python, FastAPI, SQLite or Postgres (recipes stored as JSON documents), `uv` |
 | [`frontend/`](frontend/README.md) | Vite, React, TypeScript, Tailwind v4, TanStack Query, react-router |
-| Design | [Paper](https://app.paper.design/file/01M94FC7MP1AJQ7F9CXGKXETM4/p-3-0), the source of the design tokens |
 
 ## Running locally
 

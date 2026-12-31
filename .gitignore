@@ -15,5 +15,10 @@ wheels/
 # Local Claude Code settings
 .claude/
 
+# Local agent instructions
+AGENTS.local.md
+CLAUDE.local.md
+.agents/rules/local.md
+
 # Docker Compose settings (login secrets)
 .env

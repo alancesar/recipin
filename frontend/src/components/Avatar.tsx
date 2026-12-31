@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { useMe } from '../lib/session'
 import { cx } from './ui'
 
-/** The user's photo in a circle, or the initial without one (Paper "Avatar"). */
+/** The user's photo in a circle, or the initial without one. */
 export function Avatar({ size = 'md' }: { size?: 'md' | 'lg' }) {
   const me = useMe()
   const [failed, setFailed] = useState(false)
