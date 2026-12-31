@@ -56,7 +56,7 @@ class OidcConfig(NamedTuple):
 
 
 class Settings(BaseSettings):
-    """``RECIPES_DB``, ``RECIPES_CORS_ORIGINS`` (comma-separated), ``HOST`` and ``PORT``.
+    """``RECIPES_DB``, ``RECIPES_CORS_ORIGINS`` (comma-separated, none by default), ``HOST`` and ``PORT``.
 
     ``RECIPES_DATABASE_URL`` replaces the SQLite file in ``RECIPES_DB`` with a Postgres database.
 
@@ -68,7 +68,7 @@ class Settings(BaseSettings):
 
     db: str = "recipes.db"
     database_url: DatabaseUrl = None
-    cors_origins: CommaSeparated = Field(default_factory=lambda: ["*"])
+    cors_origins: CommaSeparated = Field(default_factory=list)
     host: str = Field(default="127.0.0.1", validation_alias="HOST")
     port: int = Field(default=8000, validation_alias="PORT")
     oidc_issuer: OptionalUrl = None
