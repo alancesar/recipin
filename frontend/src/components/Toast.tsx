@@ -9,7 +9,7 @@ interface Props {
   duration?: number
 }
 
-/** Success toast (Paper "Toast / success"): top of the screen on mobile, top right below the navbar on desktop. */
+/** Success toast: top of the screen on mobile, top right below the navbar on desktop. */
 export function Toast({ title, body, onClose, duration = 4000 }: Props) {
   useEffect(() => {
     const timer = window.setTimeout(onClose, duration)

@@ -6,7 +6,7 @@ interface Props {
   body: string
 }
 
-/** Error alert (Paper "Alert / destructive"). */
+/** Error alert. */
 export function Alert({ id, title, body }: Props) {
   return (
     <div
