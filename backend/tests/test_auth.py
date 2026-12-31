@@ -2,6 +2,7 @@
 
 import json
 import time
+from contextlib import closing
 from urllib.parse import parse_qs, urlsplit
 
 import jwt
@@ -104,7 +105,7 @@ def titles(browser):
 
 def test_local_mode_needs_no_login(client):
     me = client.get("/api/auth/me").json()
-    assert me == {"id": me["id"], "name": None, "email": None, "login_enabled": False}
+    assert me == {"id": me["id"], "name": None, "email": None, "picture": None, "login_enabled": False}
     assert client.get("/api/auth/login").status_code == 404
 
 
@@ -158,6 +159,7 @@ def test_login_and_logout(server, provider):
         "id": me["id"],
         "name": "Ana",
         "email": "ana@example.com",
+        "picture": None,
         "login_enabled": True,
     }
 
@@ -217,6 +219,31 @@ def test_provider_errors_go_back_to_the_app(server, provider):
     assert browser.get("/api/auth/callback", params=params).headers["location"] == FAILED
     provider.down = True
     assert browser.get("/api/auth/login").headers["location"] == FAILED
+
+
+def test_picture_follows_the_provider(server, provider):
+    picture = f"{ISSUER}/api/users/1/profile-picture.png"
+    browser = server()
+    login(browser, provider, "ana", picture=picture)
+    assert browser.get("/api/auth/me").json()["picture"] == picture
+    login(browser, provider, "ana")
+    assert browser.get("/api/auth/me").json()["picture"] is None
+
+
+@pytest.mark.parametrize("picture", ["", "javascript:alert(1)", "/photo.png", "http://[", 42])
+def test_ignores_pictures_that_are_not_web_addresses(server, provider, picture):
+    browser = server()
+    login(browser, provider, "ana", picture=picture)
+    assert browser.get("/api/auth/me").json()["picture"] is None
+
+
+def test_adds_the_picture_to_an_older_database(server, provider):
+    with closing(db.connect()) as conn, conn.transaction():
+        conn.execute("ALTER TABLE users DROP COLUMN picture")
+    db.init_db()
+    browser = server()
+    login(browser, provider, "ana", picture="https://id.example.com/ana.png")
+    assert browser.get("/api/auth/me").json()["picture"] == "https://id.example.com/ana.png"
 
 
 def test_each_person_has_a_library_and_imports_are_reused(

@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS users (
     subject TEXT,
     name TEXT,
     email TEXT,
+    picture TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (issuer, subject),
     CHECK ((issuer IS NULL) = (subject IS NULL))
@@ -115,11 +116,14 @@ CREATE TABLE IF NOT EXISTS users (
     subject TEXT,
     name TEXT,
     email TEXT,
+    picture TEXT,
     created_at TEXT COLLATE "C" NOT NULL
         DEFAULT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
     UNIQUE (issuer, subject),
     CHECK ((issuer IS NULL) = (subject IS NULL))
 );
+-- Databases from before the column. The SQLite ones are updated in db.py.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS picture TEXT;
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,

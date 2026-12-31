@@ -122,7 +122,9 @@ def init_db() -> None:
 
 
 def _migrate_sqlite(conn: SqliteConnection) -> None:
-    """Updates databases from before the current columns. Postgres never had those versions."""
+    """Updates databases from before the current columns. For Postgres, see ``POSTGRES_SCHEMA``."""
+    if "picture" not in conn.columns("users"):
+        conn.execute("ALTER TABLE users ADD COLUMN picture TEXT")
     existing = conn.columns("recipes")
     if "html" not in existing:
         # Stays NULL until the page is downloaded again (recipes-refresh --missing-html).
@@ -282,12 +284,12 @@ def get_library_recipe(conn: Connection, user_id: int, recipe_id: int) -> Stored
 
 
 def _row_to_user(row: Row) -> User:
-    return {"id": row["id"], "name": row["name"], "email": row["email"]}
+    return {"id": row["id"], "name": row["name"], "email": row["email"], "picture": row["picture"]}
 
 
 def local_user(conn: Connection) -> User:
     """The user of an app without login. Created again if an account took over the first one."""
-    query = "SELECT id, name, email FROM users WHERE subject IS NULL ORDER BY id LIMIT 1"
+    query = "SELECT id, name, email, picture FROM users WHERE subject IS NULL ORDER BY id LIMIT 1"
     row = conn.execute(query).fetchone()
     if row is None:
         with conn.transaction(exclusive=True):
@@ -303,13 +305,20 @@ def rename_user(conn: Connection, user_id: int, name: str) -> None:
         conn.execute("UPDATE users SET name = :name WHERE id = :id", {"name": name, "id": user_id})
 
 
-def login_user(conn: Connection, issuer: str, subject: str, name: str | None, email: str | None) -> User:
+def login_user(
+    conn: Connection,
+    issuer: str,
+    subject: str,
+    name: str | None,
+    email: str | None,
+    picture: str | None = None,
+) -> User:
     """The user with this identity, created on the first login.
 
     The very first account takes over the local user, and with it the library
     built before login was configured.
     """
-    values = {"issuer": issuer, "subject": subject, "name": name, "email": email}
+    values = {"issuer": issuer, "subject": subject, "name": name, "email": email, "picture": picture}
     with conn.transaction(exclusive=True):
         if conn.execute("SELECT 1 FROM users WHERE subject IS NOT NULL").fetchone() is None:
             conn.execute(
@@ -318,12 +327,14 @@ def login_user(conn: Connection, issuer: str, subject: str, name: str | None, em
                 values,
             )
         conn.execute(
-            "INSERT INTO users (issuer, subject, name, email) VALUES (:issuer, :subject, :name, :email)"
-            " ON CONFLICT (issuer, subject) DO UPDATE SET name = excluded.name, email = excluded.email",
+            "INSERT INTO users (issuer, subject, name, email, picture)"
+            " VALUES (:issuer, :subject, :name, :email, :picture)"
+            " ON CONFLICT (issuer, subject) DO UPDATE"
+            " SET name = excluded.name, email = excluded.email, picture = excluded.picture",
             values,
         )
         row = conn.execute(
-            "SELECT id, name, email FROM users WHERE issuer = :issuer AND subject = :subject", values
+            "SELECT id, name, email, picture FROM users WHERE issuer = :issuer AND subject = :subject", values
         ).fetchone()
     return _row_to_user(row)
 
@@ -356,7 +367,7 @@ def create_session(conn: Connection, user_id: int) -> str:
 
 def session_user(conn: Connection, token: str) -> User | None:
     row = conn.execute(
-        "SELECT users.id, name, email FROM sessions JOIN users ON users.id = user_id"
+        "SELECT users.id, name, email, picture FROM sessions JOIN users ON users.id = user_id"
         " WHERE token_hash = :token_hash AND expires_at > :now",
         {"token_hash": _hash_token(token), "now": _now().isoformat()},
     ).fetchone()

@@ -24,6 +24,7 @@ class User(TypedDict):
     id: int
     name: str | None
     email: str | None
+    picture: str | None
 
 
 class StoredRecipe(TypedDict):
