@@ -52,7 +52,9 @@ To turn login on, create a client in the provider with the callback URL
 The server refuses to start with only part of them. The **first account to log
 in** takes over the local user's library, so log in with yours before anyone
 else. Sessions last 30 days; logging out ends the one here, not the provider's.
-A failed login goes to `/entrar?erro=login`, with the reason in the log.
+Name, email and photo (the `picture` claim) are updated on every login; the
+browser loads the photo straight from the provider. A failed login goes to
+`/entrar?erro=login`, with the reason in the log.
 
 ## Endpoints
 
@@ -65,7 +67,7 @@ A failed login goes to `/entrar?erro=login`, with the reason in the log.
 | `GET` | `/api/categories` | Categories in use: `[{name, slug, count}]` |
 | `GET` | `/api/authors` | Authors: `[{name, slug, count}]` |
 | `GET` | `/api/sites` | Source sites: `[{name, slug, count}]` |
-| `GET` | `/api/auth/me` | Current user: `{id, name, email, login_enabled}` |
+| `GET` | `/api/auth/me` | Current user: `{id, name, email, picture, login_enabled}` |
 | `PUT` | `/api/auth/me` | Names the local user: `{ "name": "..." }`. `409` with login on, where the name comes from the provider |
 | `GET` | `/api/auth/login` | Redirects the browser to the provider |
 | `GET` | `/api/auth/callback` | Where the provider sends the browser back |
@@ -103,7 +105,7 @@ Recipes are a catalog shared by everyone, one row per URL, in
 `recipes(id, source_url UNIQUE, data JSON, html BLOB, created_at, ...)`. The
 other tables:
 
-- `users(id, issuer, subject, name, email, created_at)`: `issuer` and `subject`
+- `users(id, issuer, subject, name, email, picture, created_at)`: `issuer` and `subject`
   identify the person at the provider, and are empty for the local user.
 - `user_recipes(user_id, recipe_id, saved_at)`: each person's library. The API's
   `created_at` is this `saved_at`. Recipes from databases older than this table

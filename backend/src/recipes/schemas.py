@@ -22,6 +22,8 @@ class Me(BaseModel):
     id: int
     name: str | None = None
     email: str | None = None
+    picture: str | None = None
+    """Address of the person's photo at the identity provider."""
     login_enabled: bool
     """False when the app runs for a single local user, with nothing to log out of."""
 

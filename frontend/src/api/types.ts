@@ -4,6 +4,8 @@ export interface Me {
   id: number
   name: string | null
   email: string | null
+  /** Photo at the identity provider. */
+  picture: string | null
   /** False when the app runs for a single local user. */
   login_enabled: boolean
 }

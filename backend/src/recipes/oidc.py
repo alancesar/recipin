@@ -11,7 +11,7 @@ import hashlib
 import hmac
 import secrets
 from typing import Any, NamedTuple
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import jwt
 import requests
@@ -55,6 +55,7 @@ class Identity(NamedTuple):
     subject: str
     name: str | None
     email: str | None
+    picture: str | None
 
 
 def _json(method: str, url: str, **kwargs: Any) -> dict[str, Any]:
@@ -124,6 +125,7 @@ def authenticate(config: OidcConfig, attempt: Attempt, code: str) -> Identity:
         subject=claims["sub"],
         name=_text(claims.get("name")) or _text(claims.get("preferred_username")),
         email=_text(claims.get("email")),
+        picture=_web_address(claims.get("picture")),
     )
 
 
@@ -151,3 +153,11 @@ def _verify(id_token: str, jwks: dict[str, Any], issuer: str, client_id: str) ->
 
 def _text(value: Any) -> str | None:
     return value.strip() or None if isinstance(value, str) else None
+
+
+def _web_address(value: Any) -> str | None:
+    url = _text(value)
+    try:
+        return url if url and urlsplit(url).scheme in ("http", "https") else None
+    except ValueError:
+        return None
