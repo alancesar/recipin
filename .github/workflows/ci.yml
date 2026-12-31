@@ -1,9 +1,12 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  # main is covered by the CI job inside cd.yml.
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   backend:
