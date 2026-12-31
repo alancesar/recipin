@@ -26,6 +26,11 @@ Environment variables (read by `Settings` in `config.py`):
   (default none; the frontend shares the API's address and needs none)
 - `RECIPES_OIDC_ISSUER`, `RECIPES_OIDC_CLIENT_ID`, `RECIPES_OIDC_CLIENT_SECRET` and
   `RECIPES_PUBLIC_URL`: login, see below
+- `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_USER`, `OTEL_PASSWORD` (or
+  `OTEL_EXPORTER_OTLP_HEADERS`), `OTEL_SERVICE_NAME` (default `recipin`),
+  `OTEL_TRACES_SAMPLER_ARG` (default `1`): opt-in OpenTelemetry OTLP/HTTP export
+  for logs, traces and metrics (disabled unless both endpoint and credentials
+  are set)
 
 ## Users and login
 
@@ -214,6 +219,7 @@ report it (exit code 1).
 | `normalize.py` | Categories, authors, sites, slugs and search text |
 | `types.py` | Types shared by the modules above |
 | `config.py` | Settings from environment variables |
+| `telemetry.py` | Opt-in OpenTelemetry OTLP/HTTP setup (logs, traces, metrics) and logging |
 | `refresh.py` | `recipes-refresh` CLI |
 | `reparse.py` | `recipes-reparse` CLI |
 

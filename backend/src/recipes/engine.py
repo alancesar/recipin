@@ -9,16 +9,58 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import time
 from abc import ABC, abstractmethod
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
 from typing import Any, Protocol
 
 import psycopg
+from opentelemetry import trace
+from opentelemetry.trace import SpanKind, Status, StatusCode
 from psycopg.rows import dict_row
 from psycopg.types.json import set_json_loads
 
+from . import telemetry
+
 Params = Mapping[str, Any]
+_SQL_COMMENT = re.compile(r"^\s*(?:--[^\n]*\n\s*)+")
+_SQL_VERB = re.compile(r"^\s*([A-Za-z]+)")
+
+
+def _sql_operation(sql: str) -> str:
+    """Leading SQL keyword (``SELECT``, ``INSERT``, ...), skipping leading line comments."""
+    cleaned = _SQL_COMMENT.sub("", sql)
+    match = _SQL_VERB.match(cleaned)
+    return match.group(1).upper() if match else "SQL"
+
+
+def _trace_execute(db_system: str, sql: str, run: Callable[[], Cursor]) -> Cursor:
+    operation = _sql_operation(sql)
+    tracer = trace.get_tracer("recipes.db")
+    start = time.perf_counter()
+    with tracer.start_as_current_span(f"{operation} {db_system}", kind=SpanKind.CLIENT) as span:
+        span.set_attribute("db.system.name", db_system)
+        span.set_attribute("db.operation.name", operation)
+        try:
+            cursor = run()
+        except Exception as exc:
+            span.record_exception(exc)
+            span.set_status(Status(StatusCode.ERROR, str(exc)))
+            telemetry.record_db_operation(
+                time.perf_counter() - start,
+                db_system=db_system,
+                operation=operation,
+                error=True,
+            )
+            raise
+        telemetry.record_db_operation(
+            time.perf_counter() - start,
+            db_system=db_system,
+            operation=operation,
+            error=False,
+        )
+        return cursor
 
 
 class Row(Protocol):
@@ -149,7 +191,7 @@ class SqliteConnection(Connection):
         self._conn.execute("PRAGMA foreign_keys = ON")
 
     def execute(self, sql: str, params: Params | None = None) -> Cursor:
-        return self._conn.execute(sql, params or {})
+        return _trace_execute("sqlite", sql, lambda: self._conn.execute(sql, params or {}))
 
     @contextmanager
     def transaction(self, *, exclusive: bool = False) -> Iterator[None]:
@@ -184,7 +226,9 @@ class PostgresConnection(Connection):
 
     def execute(self, sql: str, params: Params | None = None) -> Cursor:
         translated = _NAMED_PARAMETER.sub(r"%(\1)s", sql.replace("%", "%%"))
-        return self._conn.execute(translated.encode(), params or {})
+        return _trace_execute(
+            "postgresql", sql, lambda: self._conn.execute(translated.encode(), params or {})
+        )
 
     @contextmanager
     def transaction(self, *, exclusive: bool = False) -> Iterator[None]:

@@ -8,7 +8,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 
-from . import db, oidc
+from . import db, oidc, telemetry
 from .config import OidcConfig, get_settings
 from .deps import SESSION_COOKIE, Conn, CurrentUser
 from .schemas import ErrorResponse, Me, MeUpdate
@@ -88,7 +88,8 @@ def callback(
         samesite="lax",
     )
     response.delete_cookie(LOGIN_COOKIE, path=LOGIN_COOKIE_PATH)
-    logger.info("User #%d logged in", user["id"])
+    telemetry.record_auth_login(result="success")
+    logger.info("User #%d logged in", user["id"], extra={"user_id": user["id"]})
     return response
 
 
@@ -125,7 +126,8 @@ def _me(user: User) -> Me:
 
 
 def _failed(config: OidcConfig, reason: str) -> RedirectResponse:
-    logger.warning("Login failed: %s", reason)
+    telemetry.record_auth_login(result="failed")
+    logger.warning("Login failed: %s", reason, extra={"reason": reason})
     response = RedirectResponse(f"{config.public_url}{FAILED_LOGIN_PATH}", status.HTTP_302_FOUND)
     response.delete_cookie(LOGIN_COOKIE, path=LOGIN_COOKIE_PATH)
     return response
