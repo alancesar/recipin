@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-import sqlite3
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
 
 from . import db
 from .config import get_settings
+from .engine import Connection
 from .types import User
 
 SESSION_COOKIE = "recipin_session"
 
-Conn = Annotated[sqlite3.Connection, Depends(db.get_connection)]
+Conn = Annotated[Connection, Depends(db.get_connection)]
 
 
 def current_user(request: Request, conn: Conn) -> User:

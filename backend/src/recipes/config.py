@@ -6,7 +6,7 @@ from functools import lru_cache
 from typing import Annotated, Any, NamedTuple
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, BeforeValidator, Field, model_validator
+from pydantic import AfterValidator, BeforeValidator, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -30,6 +30,15 @@ OptionalText = Annotated[str | None, BeforeValidator(_blank_to_none)]
 OptionalUrl = Annotated[OptionalText, AfterValidator(_strip_slash)]
 
 
+def _postgres_url(value: SecretStr | None) -> SecretStr | None:
+    if value and urlsplit(value.get_secret_value()).scheme not in ("postgres", "postgresql"):
+        raise ValueError("RECIPES_DATABASE_URL must start with postgresql://")
+    return value
+
+
+DatabaseUrl = Annotated[SecretStr | None, BeforeValidator(_blank_to_none), AfterValidator(_postgres_url)]
+
+
 class OidcConfig(NamedTuple):
     issuer: str
     client_id: str
@@ -49,6 +58,8 @@ class OidcConfig(NamedTuple):
 class Settings(BaseSettings):
     """``RECIPES_DB``, ``RECIPES_CORS_ORIGINS`` (comma-separated), ``HOST`` and ``PORT``.
 
+    ``RECIPES_DATABASE_URL`` replaces the SQLite file in ``RECIPES_DB`` with a Postgres database.
+
     Login: ``RECIPES_OIDC_ISSUER``, ``RECIPES_OIDC_CLIENT_ID``, ``RECIPES_OIDC_CLIENT_SECRET``
     and ``RECIPES_PUBLIC_URL`` (the address people open the app at).
     """
@@ -56,6 +67,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="RECIPES_", hide_input_in_errors=True)
 
     db: str = "recipes.db"
+    database_url: DatabaseUrl = None
     cors_origins: CommaSeparated = Field(default_factory=lambda: ["*"])
     host: str = Field(default="127.0.0.1", validation_alias="HOST")
     port: int = Field(default=8000, validation_alias="PORT")

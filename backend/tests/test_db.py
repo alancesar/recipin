@@ -3,15 +3,20 @@
 import json
 import sqlite3
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from recipes import db
 from recipes.app import app
+from recipes.config import Settings
+from recipes.engine import Connection
 
-from conftest import PAGE, URL
+from conftest import PAGE, URL, sqlite_only
 
 
+@sqlite_only
 def test_migrates_old_database(tmp_path, use_db, sample):
     """Databases created before the derived columns get them, filled in."""
     path = tmp_path / "old.db"
@@ -44,7 +49,7 @@ def test_migrates_old_database(tmp_path, use_db, sample):
 
 def test_init_db_closes_its_connection(tmp_path, monkeypatch, use_db):
     use_db(tmp_path / "test.db")
-    opened: list[sqlite3.Connection] = []
+    opened: list[Connection] = []
     real_connect = db.connect
 
     def tracking_connect():
@@ -56,7 +61,7 @@ def test_init_db_closes_its_connection(tmp_path, monkeypatch, use_db):
     db.init_db()
     assert opened
     for conn in opened:
-        with pytest.raises(sqlite3.ProgrammingError):
+        with pytest.raises((sqlite3.ProgrammingError, psycopg.OperationalError)):
             conn.execute("SELECT 1")
 
 
@@ -95,9 +100,16 @@ def test_page_is_stored_compressed(conn, sample):
     html = "<html>" + "receita com acentuação " * 1000 + "</html>"
     recipe_id = db.insert_recipe(conn, URL, sample, html)
     assert db.get_html(conn, recipe_id) == html
-    blob = conn.execute("SELECT html FROM recipes WHERE id = ?", (recipe_id,)).fetchone()[0]
+    blob = conn.execute("SELECT html FROM recipes WHERE id = :id", {"id": recipe_id}).fetchone()["html"]
     assert len(blob) < len(html) / 10
     assert db.all_sources(conn) == [db.Source(recipe_id, URL, has_html=True)]
+
+
+def test_drops_nul_characters(conn, sample):
+    """Postgres can't store them, neither in text nor in JSON."""
+    recipe_id = db.insert_recipe(conn, URL, dict(sample, title="Bo\0lo", ingredients=["1\0 ovo"]), PAGE)
+    data = db.get_recipe(conn, recipe_id)["data"]
+    assert (data["title"], data["ingredients"]) == ("Bolo", ["1 ovo"])
 
 
 def test_update_keeps_the_page_unless_given(conn, sample):
@@ -110,6 +122,7 @@ def test_update_keeps_the_page_unless_given(conn, sample):
     assert db.get_html(conn, recipe_id) == "<html>nova</html>"
 
 
+@sqlite_only
 def test_init_db_creates_missing_parent_directory(tmp_path, use_db):
     target = tmp_path / "nested" / "db" / "recipes.db"
     use_db(target)
@@ -117,6 +130,7 @@ def test_init_db_creates_missing_parent_directory(tmp_path, use_db):
     assert target.is_file()
 
 
+@sqlite_only
 def test_migrates_legacy_volume_database(tmp_path, monkeypatch, use_db, sample):
     """An existing ``/data/recipes.db`` (and sidecars) moves to ``/data/db/recipes.db``."""
     volume = tmp_path / "data"
@@ -145,6 +159,7 @@ def test_migrates_legacy_volume_database(tmp_path, monkeypatch, use_db, sample):
     assert (volume / "db" / "recipes.db-wal").is_file()
 
 
+@sqlite_only
 def test_does_not_overwrite_existing_target_with_legacy_database(tmp_path, monkeypatch, use_db, sample):
     volume = tmp_path / "data"
     legacy = volume / "recipes.db"
@@ -171,6 +186,7 @@ def test_does_not_overwrite_existing_target_with_legacy_database(tmp_path, monke
     assert legacy.is_file()
 
 
+@sqlite_only
 def test_local_subdirectory_does_not_move_parent_database(tmp_path, monkeypatch, use_db):
     volume = tmp_path / "data"
     volume.mkdir()
@@ -189,9 +205,22 @@ def test_local_subdirectory_does_not_move_parent_database(tmp_path, monkeypatch,
     assert nested_db.is_file()
 
 
+@sqlite_only
 def test_init_db_handles_in_memory_target(tmp_path, monkeypatch, use_db):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("RECIPES_DB", ":memory:")
     db.get_settings.cache_clear()
     db.init_db()
     assert not (tmp_path / ":memory:").exists()
+
+
+def test_database_url_must_be_postgres(monkeypatch):
+    monkeypatch.setenv("RECIPES_DATABASE_URL", "mysql://user:s3cret@host/recipes")
+    with pytest.raises(ValidationError, match="must start with postgresql://") as error:
+        Settings()
+    assert "s3cret" not in str(error.value)
+
+
+def test_blank_database_url_means_sqlite(monkeypatch):
+    monkeypatch.setenv("RECIPES_DATABASE_URL", "")
+    assert Settings().database_url is None

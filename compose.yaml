@@ -4,6 +4,8 @@ services:
     volumes:
       - recipes-data:/data
     environment:
+      # An existing Postgres (optional): leave it unset to use SQLite in the volume.
+      RECIPES_DATABASE_URL: ${RECIPES_DATABASE_URL:-}
       # Login (optional): leave them unset to run for a single local user.
       RECIPES_OIDC_ISSUER: ${RECIPES_OIDC_ISSUER:-}
       RECIPES_OIDC_CLIENT_ID: ${RECIPES_OIDC_CLIENT_ID:-}

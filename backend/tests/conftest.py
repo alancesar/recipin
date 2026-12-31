@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -22,6 +24,10 @@ DERIVED_FIELDS = {"categories", "instruction_sections"}
 """Fields that ``scraper.parse`` adds to recipe-scrapers' JSON."""
 PAGE = "<html><body>página de teste</body></html>"
 """HTML that the faked ``scraper.scrape`` returns."""
+
+TEST_DATABASE_URL = os.environ.get("RECIPES_TEST_DATABASE_URL")
+"""Runs the tests on this Postgres database instead of SQLite, **erasing** it before each one."""
+sqlite_only = pytest.mark.skipif(bool(TEST_DATABASE_URL), reason="about the SQLite file")
 
 
 def stored_page(name: str) -> str:
@@ -49,10 +55,15 @@ def sample() -> dict[str, Any]:
 
 @pytest.fixture
 def use_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[Path], None]]:
-    """Points the settings at a database file."""
+    """Points the settings at a database file, or at an empty test database in Postgres."""
 
     def use(path: Path) -> None:
         monkeypatch.setenv("RECIPES_DB", str(path))
+        if TEST_DATABASE_URL:
+            with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as conn:
+                conn.execute("DROP SCHEMA public CASCADE")
+                conn.execute("CREATE SCHEMA public")
+            monkeypatch.setenv("RECIPES_DATABASE_URL", TEST_DATABASE_URL)
         get_settings.cache_clear()
 
     yield use
