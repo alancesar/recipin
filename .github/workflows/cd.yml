@@ -75,7 +75,15 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
-          ssh-keyscan -p "${VPS_PORT:-22}" -H "$VPS_HOST" >> ~/.ssh/known_hosts
+          printf 'Host *\n  ConnectTimeout 15\n  ConnectionAttempts 5\n' > ~/.ssh/config
+          # The VPS sometimes doesn't answer the first connection of a run.
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 15 -p "${VPS_PORT:-22}" -H "$VPS_HOST" >> ~/.ssh/known_hosts && [ -s ~/.ssh/known_hosts ] && exit 0
+            echo "::warning::No answer from the VPS over SSH (attempt $attempt of 5)."
+            sleep 10
+          done
+          echo "::error::The VPS did not answer over SSH: check that it is up and that its firewall accepts GitHub's runners."
+          exit 1
       - name: Log in to ghcr.io on the VPS (private packages only)
         env:
           VPS_USER: ${{ secrets.VPS_USER }}
