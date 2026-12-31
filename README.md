@@ -73,6 +73,31 @@ RECIPES_OIDC_CLIENT_SECRET=...
 RECIPES_PUBLIC_URL=https://recipes.example.com
 ```
 
+### Opening it to the internet
+
+Turn login on first: without it, anyone who finds the address uses the library.
+Then put a reverse proxy with HTTPS (Caddy, Traefik, nginx...) in front of
+`web`, and let only the proxy reach it by publishing the port on this machine
+alone. With Caddy on the same machine, in `.env`:
+
+```sh
+RECIPES_PORT=127.0.0.1:8080
+RECIPES_PUBLIC_URL=https://recipes.example.com
+```
+
+and in the `Caddyfile`, which also gets the certificate:
+
+```
+recipes.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+The `https` in `RECIPES_PUBLIC_URL` makes the cookies `Secure`. The proxy must
+send `X-Forwarded-For` and `X-Forwarded-Proto` (Caddy and Traefik do): `web`
+limits login attempts per visitor address with the first and turns on HSTS with
+the second.
+
 ### SQLite or Postgres
 
 The data lives in SQLite unless you choose Postgres. To run one next to the app,

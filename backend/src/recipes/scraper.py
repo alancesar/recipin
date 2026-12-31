@@ -5,6 +5,7 @@ from __future__ import annotations
 import html as html_lib
 import logging
 import re
+import time
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
@@ -12,16 +13,19 @@ import requests
 from bs4 import BeautifulSoup
 from recipe_scrapers import scrape_html
 from recipe_scrapers._exceptions import RecipeScrapersExceptions
-from requests.adapters import HTTPAdapter
 from urllib3.util import Retry
 
 from .normalize import as_list, collapse_spaces
+from .public_http import PrivateAddressError, public_session
 from .types import RecipeData
 
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 )
+# Limits of one download, well above any real recipe page
+MAX_PAGE_BYTES = 10 * 1024 * 1024
+MAX_DOWNLOAD_SECONDS = 30.0
 
 
 logger = logging.getLogger(__name__)
@@ -48,11 +52,8 @@ def _session() -> requests.Session:
         allowed_methods=frozenset({"GET"}),
         raise_on_status=False,
     )
-    session = requests.Session()
+    session = public_session(retry)
     session.headers["User-Agent"] = USER_AGENT
-    adapter = HTTPAdapter(max_retries=retry)
-    session.mount("http://", adapter)
-    session.mount("https://", adapter)
     return session
 
 
@@ -60,18 +61,32 @@ _SESSION = _session()
 
 
 def fetch_html(url: str, timeout: float) -> str:
-    response = _SESSION.get(url, timeout=timeout)
-    response.raise_for_status()
+    with _SESSION.get(url, timeout=timeout, stream=True) as response:
+        response.raise_for_status()
+        response._content = _read(response)
     if response.encoding is None or response.encoding.lower() == "iso-8859-1":
         response.encoding = response.apparent_encoding
     return response.text
+
+
+def _read(response: requests.Response) -> bytes:
+    """The body, giving up on one that is too large or that trickles in forever."""
+    deadline = time.monotonic() + MAX_DOWNLOAD_SECONDS
+    body = bytearray()
+    for chunk in response.iter_content(64 * 1024):
+        body += chunk
+        if len(body) > MAX_PAGE_BYTES:
+            raise FetchError(f"page larger than {MAX_PAGE_BYTES} bytes")
+        if time.monotonic() > deadline:
+            raise FetchError("the download took too long")
+    return bytes(body)
 
 
 def fetch(url: str, *, timeout: float = 15.0) -> str:
     """Downloads the page. Raises ``FetchError``."""
     try:
         return fetch_html(url, timeout)
-    except requests.RequestException as exc:
+    except (requests.RequestException, PrivateAddressError) as exc:
         raise FetchError(str(exc)) from exc
 
 

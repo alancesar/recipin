@@ -22,7 +22,8 @@ Environment variables (read by `Settings` in `config.py`):
   `postgresql://user:password@host/recipes`. The tables are created on startup.
   libpq's variables, such as `PGPASSWORD`, work too
 - `HOST` / `PORT`: server address (default `127.0.0.1:8000`)
-- `RECIPES_CORS_ORIGINS`: allowed origins, comma-separated (default `*`)
+- `RECIPES_CORS_ORIGINS`: other sites whose pages may call the API, comma-separated
+  (default none; the frontend shares the API's address and needs none)
 - `RECIPES_OIDC_ISSUER`, `RECIPES_OIDC_CLIENT_ID`, `RECIPES_OIDC_CLIENT_SECRET` and
   `RECIPES_PUBLIC_URL`: login, see below
 
@@ -60,6 +61,7 @@ A failed login goes to `/entrar?erro=login`, with the reason in the log.
 | `GET` | `/api/recipes` | Library: `{count, items}`, most recent first. Combinable filters: `?category=`, `?author=`, `?site=` (slugs) and `?q=<part of the title>`. `?limit=` caps the items (`count` is still the total) |
 | `POST` | `/api/recipes` | Imports `{ "url": "..." }`. `201` if new in the user's library, `200` if it was already there. A URL someone else imported is reused, without downloading it. Saved under the page's canonical URL when it is on the same site, otherwise under the given URL |
 | `GET` | `/api/recipes/{id}` | Full recipe, with grouped ingredients and instructions |
+| `DELETE` | `/api/recipes/{id}` | Takes it out of the user's library (`204`). It stays in the catalog, so other people keep it and importing it again needs no download |
 | `GET` | `/api/categories` | Categories in use: `[{name, slug, count}]` |
 | `GET` | `/api/authors` | Authors: `[{name, slug, count}]` |
 | `GET` | `/api/sites` | Source sites: `[{name, slug, count}]` |
@@ -80,6 +82,10 @@ always the current user's; a recipe outside their library is a `404`.
 - `422 recipe_not_found`: the page has no recognizable recipe
 - `502 fetch_failed`: the page could not be downloaded (after two retries for
   connection errors and 429/5xx responses; the cause goes to the log)
+
+Only pages on the public internet are downloaded: links that lead to a private
+address (`localhost`, `192.168.x.x`, another container), directly or through a
+redirect, fail with `fetch_failed`. So do pages over 10 MB.
 
 If two requests save the same URL at the same time, the second one gets `200`
 with the recipe the first one saved.
@@ -202,6 +208,7 @@ report it (exit code 1).
 | `engine.py` | SQLite and Postgres connections: schema, transactions and dialect |
 | `db.py` | Queries, migrations and derived columns |
 | `scraper.py` | Download (with retries) and extraction; errors derive from `ScrapeError` |
+| `public_http.py` | HTTP session that refuses private addresses |
 | `normalize.py` | Categories, authors, sites, slugs and search text |
 | `types.py` | Types shared by the modules above |
 | `config.py` | Settings from environment variables |

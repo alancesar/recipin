@@ -261,6 +261,17 @@ def save_to_library(conn: Connection, user_id: int, recipe_id: int) -> bool:
     return cur.rowcount == 1
 
 
+def remove_from_library(conn: Connection, user_id: int, recipe_id: int) -> bool:
+    """Takes a recipe out of the user's library. It stays in the catalog, for whoever else
+    saved it and to be reused if it is imported again. Returns ``False`` if it wasn't there."""
+    with conn.transaction():
+        cur = conn.execute(
+            "DELETE FROM user_recipes WHERE user_id = :user_id AND recipe_id = :recipe_id",
+            {"user_id": user_id, "recipe_id": recipe_id},
+        )
+    return cur.rowcount == 1
+
+
 def get_library_recipe(conn: Connection, user_id: int, recipe_id: int) -> StoredRecipe | None:
     """A recipe, or ``None`` if it isn't in the user's library."""
     row = conn.execute(
