@@ -5,6 +5,7 @@ An app that saves recipes from the original site's link ("pin" as in bookmarking
 - `backend/`: FastAPI + SQLite or Postgres (Python, `uv`), package `recipes`. Imports recipes with recipe-scrapers and stores the original page (gzip, the source of truth), the recipe JSON parsed from it and columns derived for search (`categories`, `title_search`, `author`, `site`), migrated automatically on startup. Recipes are a shared catalog and `user_recipes` holds each person's library; login is OpenID Connect (Pocket ID) when `RECIPES_OIDC_*` is set, otherwise there is a single local user. `RECIPES_DATABASE_URL` chooses Postgres; every query in `db.py` must run on both databases (differences go in `engine.py`). Details in `backend/README.md`.
 - `frontend/`: Vite + React + TypeScript + Tailwind v4, TanStack Query and react-router. Vite proxies `/api` to the backend (`API_PROXY_TARGET`, default `http://127.0.0.1:8000`).
 - Docker (`compose.yaml`): `api` (backend image) and `web` (nginx serving the frontend build and proxying `/api` to `api`, `frontend/nginx.conf`), one port (`RECIPES_PORT`, default 8080), SQLite in the `recipes-data` volume, or Postgres with `compose.postgres.yaml`.
+- CI/CD (`.github/workflows/`): `ci.yml` checks pull requests; `cd.yml` runs on pushes to `main`, publishes the images on ghcr.io and deploys them to the VPS. The production `compose.yml` and `.env` live only on the VPS; when the containers need a new environment variable, tell Alan to add it there.
 
 ## Commands
 
