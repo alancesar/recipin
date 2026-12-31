@@ -1,13 +1,12 @@
-import * as Dialog from '@radix-ui/react-dialog'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Link2, LoaderCircle, X } from 'lucide-react'
+import { Link2, LoaderCircle } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Drawer } from 'vaul'
 import { ApiError, api } from '../api/client'
 import type { Recipe } from '../api/types'
 import { useIsDesktop } from '../lib/useMediaQuery'
 import { Alert } from './Alert'
+import { Modal } from './Modal'
 import { btn, cx } from './ui'
 
 const ERRORS: Record<string, { title: string; body: string }> = {
@@ -29,9 +28,6 @@ const ERRORS: Record<string, { title: string; body: string }> = {
   },
 }
 const FALLBACK_ERROR = { title: 'Algo deu errado', body: 'Tente de novo em instantes.' }
-
-const TITLE = 'Adicionar receita'
-const DESCRIPTION = 'Cole o link da página da receita. Vamos buscar e salvar tudo para você.'
 
 function normalizeUrl(value: string) {
   const v = value.trim()
@@ -57,7 +53,9 @@ export function AddRecipe({ open, onOpenChange }: Props) {
       void queryClient.invalidateQueries({ queryKey: ['recipes'] })
       handleOpenChange(false)
       // The recipe page shows the "Receita salva" toast from this state
-      navigate(`/receitas/${recipe.id}`, { state: { saved: true } })
+      navigate(`/receitas/${recipe.id}`, {
+        state: { toast: { title: 'Receita salva', body: `${recipe.title} está na sua biblioteca.` } },
+      })
     },
   })
 
@@ -92,58 +90,16 @@ export function AddRecipe({ open, onOpenChange }: Props) {
     />
   )
 
-  if (isDesktop) {
-    return (
-      <Dialog.Root open={open} onOpenChange={handleOpenChange}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-scrim" />
-          <Dialog.Content
-            className="fixed top-1/2 left-1/2 z-50 flex w-[520px] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col gap-6 rounded-[16px] bg-background p-8 shadow-[0_24px_64px_#1B1E1640] focus:outline-none"
-            onInteractOutside={(e) => mutation.isPending && e.preventDefault()}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex flex-col gap-[6px]">
-                <Dialog.Title className="font-serif text-[30px] leading-[34px] font-semibold tracking-[-0.01em] text-black">
-                  {TITLE}
-                </Dialog.Title>
-                <Dialog.Description className="text-[15px] leading-[22px] text-muted-foreground">
-                  {DESCRIPTION}
-                </Dialog.Description>
-              </div>
-              <Dialog.Close
-                aria-label="Fechar"
-                className="-m-1 rounded-sm p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              >
-                <X size={18} />
-              </Dialog.Close>
-            </div>
-            {form}
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
-    )
-  }
-
   return (
-    <Drawer.Root open={open} onOpenChange={handleOpenChange} repositionInputs={false}>
-      <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-40 bg-scrim" />
-        <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-5 rounded-t-[20px] bg-background px-5 pt-3 pb-[max(40px,env(safe-area-inset-bottom))] focus:outline-none">
-          <div className="flex justify-center">
-            <div className="h-[5px] w-11 rounded-full bg-border" />
-          </div>
-          <div className="flex flex-col gap-[6px]">
-            <Drawer.Title className="font-serif text-[26px] leading-[30px] font-semibold tracking-[-0.01em] text-black">
-              {TITLE}
-            </Drawer.Title>
-            <Drawer.Description className="text-[15px] leading-[22px] text-muted-foreground">
-              {DESCRIPTION}
-            </Drawer.Description>
-          </div>
-          {form}
-        </Drawer.Content>
-      </Drawer.Portal>
-    </Drawer.Root>
+    <Modal
+      open={open}
+      onOpenChange={handleOpenChange}
+      title="Adicionar receita"
+      description="Cole o link da página da receita. Vamos buscar e salvar tudo para você."
+      busy={mutation.isPending}
+    >
+      {form}
+    </Modal>
   )
 }
 

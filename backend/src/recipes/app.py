@@ -105,11 +105,26 @@ def list_sites(conn: Conn, user: CurrentUser) -> list[NamedCount]:
 def get_recipe(recipe_id: int, conn: Conn, user: CurrentUser) -> Recipe:
     row = db.get_library_recipe(conn, user["id"], recipe_id)
     if row is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            {"code": "not_found", "message": "Receita não encontrada."},
-        )
+        raise _not_found()
     return presenters.to_recipe(row)
+
+
+@router.delete(
+    "/recipes/{recipe_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={404: {"model": ErrorResponse}},
+)
+def remove_recipe(recipe_id: int, conn: Conn, user: CurrentUser) -> None:
+    """Takes the recipe out of the user's library; other people keep it in theirs."""
+    if not db.remove_from_library(conn, user["id"], recipe_id):
+        raise _not_found()
+
+
+def _not_found() -> HTTPException:
+    return HTTPException(
+        status.HTTP_404_NOT_FOUND,
+        {"code": "not_found", "message": "Receita não encontrada."},
+    )
 
 
 @router.post(

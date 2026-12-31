@@ -24,6 +24,30 @@ def test_create_and_dedupe(client, sample, scrape_returns):
     assert client.get("/api/recipes").json()["count"] == 1
 
 
+def test_remove_and_add_again(client, sample, scrape_returns, monkeypatch):
+    scrape_returns(sample)
+    recipe_id = client.post("/api/recipes", json={"url": URL}).json()["id"]
+    assert client.delete(f"/api/recipes/{recipe_id}").status_code == 204
+    assert client.get("/api/recipes").json()["count"] == 0
+    assert client.get(f"/api/recipes/{recipe_id}").status_code == 404
+    assert client.get("/api/categories").json() == []
+
+    r = client.delete(f"/api/recipes/{recipe_id}")
+    assert r.status_code == 404
+    assert r.json()["detail"]["code"] == "not_found"
+
+    # still in the catalog: comes back without a download
+    monkeypatch.setattr(scraper, "scrape", lambda url: pytest.fail("downloaded again"))
+    r = client.post("/api/recipes", json={"url": URL})
+    assert r.status_code == 201
+    assert r.json()["id"] == recipe_id
+
+
+def test_other_sites_cannot_read_the_library(client):
+    r = client.get("/api/recipes", headers={"Origin": "https://other.example.com"})
+    assert "access-control-allow-origin" not in r.headers
+
+
 def test_create_keeps_the_given_url_when_canonical_is_on_another_site(client, sample, scrape_returns):
     """Epicurious copies point their canonical URL at Bon Appétit."""
     other = "https://www.bonappetit.com/recipe/rice-krispies-treats"

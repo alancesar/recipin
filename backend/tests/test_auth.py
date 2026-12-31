@@ -243,6 +243,21 @@ def test_each_person_has_a_library_and_imports_are_reused(
     assert titles(bia) == titles(ana) == ["Bolo de cenoura"]
 
 
+def test_removing_a_recipe_keeps_it_in_other_libraries(server, provider, sample, scrape_returns):
+    ana, bia, caio = server(), server(), server()
+    for browser, subject in ((ana, "ana"), (bia, "bia"), (caio, "caio")):
+        login(browser, provider, subject)
+    scrape_returns(sample)
+    recipe_id = ana.post("/api/recipes", json={"url": URL}).json()["id"]
+    bia.post("/api/recipes", json={"url": URL})
+
+    assert server().delete(f"/api/recipes/{recipe_id}").status_code == 401
+    assert caio.delete(f"/api/recipes/{recipe_id}").status_code == 404
+    assert ana.delete(f"/api/recipes/{recipe_id}").status_code == 204
+    assert titles(ana) == []
+    assert len(titles(bia)) == 1
+
+
 def test_first_account_takes_over_the_local_library(server, provider, sample):
     conn = db.connect()
     recipe_id = db.insert_recipe(conn, URL, sample, PAGE)

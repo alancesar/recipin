@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { AddRecipe } from './components/AddRecipe'
 import { AddRecipeContext } from './components/AddRecipeContext'
 import { AppHeader } from './components/AppHeader'
+import { NavigationToast } from './components/NavigationToast'
 import { MeContext, useSession } from './lib/session'
 import { Account } from './pages/Account'
 import { AllRecipes } from './pages/AllRecipes'
@@ -44,6 +45,7 @@ function Shell() {
     <AddRecipeContext.Provider value={ctx}>
       <ScrollToTop />
       <AppHeader />
+      <NavigationToast />
       <main>
         <Routes>
           <Route path="/" element={<Library />} />

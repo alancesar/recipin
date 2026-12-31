@@ -72,6 +72,7 @@ export const api = {
   listAuthors: () => request<NamedCount[]>('/authors'),
   listSites: () => request<NamedCount[]>('/sites'),
   getRecipe: (id: number | string) => request<Recipe>(`/recipes/${id}`),
+  removeRecipe: (id: number) => request<void>(`/recipes/${id}`, { method: 'DELETE' }),
   createRecipe: (url: string) =>
     request<Recipe>('/recipes', { method: 'POST', body: JSON.stringify({ url }) }),
 }

@@ -20,7 +20,7 @@ default. Set `API_PROXY_TARGET` to use another address.
   account (`/conta`), login (`/entrar`), welcome (names the local user) and the
   error state. `App.tsx` decides between login, welcome and the app from
   `/api/auth/me`.
-- `src/components/`: shared UI (header, add recipe dialog/drawer, image, badges).
+- `src/components/`: shared UI (header, dialogs/drawers, toast, image, badges).
 - `src/lib/`: formatting helpers and hooks.
 - `src/index.css`: the Tailwind `@theme` tokens, taken from the Paper file.
 
