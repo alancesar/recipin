@@ -31,7 +31,8 @@ Environment variables (read by `Settings` in `config.py`):
 The app runs in one of two modes:
 
 - **Local** (default, no login settings): a single local user, created on
-  startup, owns the library. Anyone who can reach the server uses it.
+  startup, owns the library. Anyone who can reach the server uses it. The app
+  asks for a name the first time it is opened; no account is involved.
 - **With login:** people log in through an OpenID Connect provider such as
   [Pocket ID](https://pocket-id.org), and each one has their own library. There
   is no sign-up here: the provider decides who can log in, so restrict the
@@ -62,7 +63,8 @@ A failed login goes to `/entrar?erro=login`, with the reason in the log.
 | `GET` | `/api/categories` | Categories in use: `[{name, slug, count}]` |
 | `GET` | `/api/authors` | Authors: `[{name, slug, count}]` |
 | `GET` | `/api/sites` | Source sites: `[{name, slug, count}]` |
-| `GET` | `/api/auth/me` | Current user: `{name, email, login_enabled}` |
+| `GET` | `/api/auth/me` | Current user: `{id, name, email, login_enabled}` |
+| `PUT` | `/api/auth/me` | Names the local user: `{ "name": "..." }`. `409` with login on, where the name comes from the provider |
 | `GET` | `/api/auth/login` | Redirects the browser to the provider |
 | `GET` | `/api/auth/callback` | Where the provider sends the browser back |
 | `POST` | `/api/auth/logout` | Ends the session (`204`) |

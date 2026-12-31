@@ -103,8 +103,30 @@ def titles(browser):
 
 
 def test_local_mode_needs_no_login(client):
-    assert client.get("/api/auth/me").json() == {"name": None, "email": None, "login_enabled": False}
+    me = client.get("/api/auth/me").json()
+    assert me == {"id": me["id"], "name": None, "email": None, "login_enabled": False}
     assert client.get("/api/auth/login").status_code == 404
+
+
+def test_local_user_chooses_a_name(client):
+    r = client.put("/api/auth/me", json={"name": "  Ana Souza "})
+    assert r.status_code == 200
+    assert r.json()["name"] == "Ana Souza"
+    assert client.get("/api/auth/me").json() == r.json()
+
+
+@pytest.mark.parametrize("name", ["", "   ", "a" * 81, "a\x00b", None])
+def test_rejects_invalid_names(client, name):
+    assert client.put("/api/auth/me", json={"name": name}).status_code == 422
+    assert client.get("/api/auth/me").json()["name"] is None
+
+
+def test_name_comes_from_the_provider_with_login_on(server, provider):
+    browser = server()
+    assert browser.put("/api/auth/me", json={"name": "Bia"}).status_code == 401
+    login(browser, provider, "ana", name="Ana")
+    assert browser.put("/api/auth/me", json={"name": "Bia"}).status_code == 409
+    assert browser.get("/api/auth/me").json()["name"] == "Ana"
 
 
 @pytest.mark.parametrize("path", ["/recipes", "/recipes/1", "/categories", "/authors", "/sites", "/auth/me"])
@@ -131,7 +153,9 @@ def test_login_and_logout(server, provider):
     assert "HttpOnly" in cookie and "Secure" in cookie and "SameSite=lax" in cookie
     assert provider.token_request["client_secret"] == "s3cret"
     assert provider.token_request["redirect_uri"] == f"{PUBLIC_URL}/api/auth/callback"
-    assert browser.get("/api/auth/me").json() == {
+    me = browser.get("/api/auth/me").json()
+    assert me == {
+        "id": me["id"],
         "name": "Ana",
         "email": "ana@example.com",
         "login_enabled": True,
